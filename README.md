@@ -23,13 +23,13 @@ The package is not on Packagist yet. Install it from GitHub:
 
 ```bash
 composer config repositories.ryra-router vcs https://github.com/nguyenthuan2412/ryra-router
-composer require ryra-router/route:dev-main
+composer require ryra/route:dev-main
 ```
 
 When published to Packagist:
 
 ```bash
-composer require ryra-router/route
+composer require ryra/route
 ```
 
 ## Quick start

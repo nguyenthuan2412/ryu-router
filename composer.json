@@ -1,5 +1,5 @@
 {
-    "name": "ryra-router/route",
+    "name": "ryra/route",
     "description": "The fastest compiled HTTP router for PHP: routes are generated into native PHP switch/if code, with FastRoute-compatible route syntax.",
     "type": "library",
     "keywords": [

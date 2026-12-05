@@ -30,7 +30,7 @@ use Phroute\Phroute\Dispatcher as PhrouteDispatcher;
 use Phroute\Phroute\RouteCollector as PhrouteCollector;
 use Ryra\Core\Route\CodeGenerator;
 use Ryra\Core\Route\Dispatcher\Dispatcher as RyraDispatcher;
-use Ryra\Core\Route\Router as ryra-router;
+use Ryra\Core\Route\Router as RyraRouter;
 use Sunrise\Http\Router\Loader\LoaderInterface;
 use Sunrise\Http\Router\ReferenceResolver;
 use Sunrise\Http\Router\Route as SunriseRoute;
@@ -110,7 +110,7 @@ $register = static function (string $name, bool $regex, callable $factory) use (
 
 // ------------------------------------------------------------------ ryra-router compiled dispatcher
 $register('ryra-router (compiled file)', true, static function (): array {
-    $router = new ryra-router();
+    $router = new RyraRouter();
 
     for ($i = 0; $i < 100; ++$i) {
         $router->get('/static/route' . $i, 'h');

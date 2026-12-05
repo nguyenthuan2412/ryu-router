@@ -215,7 +215,7 @@ Environment: PHP 8.3.30 NTS with OPcache CLI, PCRE2 10.49, macOS on Apple Silico
 |---|---|---|---:|---:|
 | static_hit | hono (RegExpRouter) | bun | 5.88 | 170,021,040 |
 | static_hit | hono (RegExpRouter) | node | 17.82 | 56,108,917 |
-| static_hit | **ryra** | **php** | **72.94** | **13,709,859** |
+| static_hit | **ryra-router** | **php** | **72.94** | **13,709,859** |
 | static_hit | find-my-way | node | 86.82 | 11,518,122 |
 | static_hit | find-my-way | bun | 91.77 | 10,896,817 |
 | static_hit | fast-route | php | 94.04 | 10,633,559 |
@@ -224,7 +224,7 @@ Environment: PHP 8.3.30 NTS with OPcache CLI, PCRE2 10.49, macOS on Apple Silico
 | static_hit | spring PathPattern | java | 1052.58 | 950,046 |
 | dynamic_hit | find-my-way | node | 169.13 | 5,912,728 |
 | dynamic_hit | find-my-way | bun | 179.64 | 5,566,824 |
-| dynamic_hit | **ryra** | **php** | **272.66** | **3,667,572** |
+| dynamic_hit | **ryra-router** | **php** | **272.66** | **3,667,572** |
 | dynamic_hit | chi | go | 330.42 | 3,026,440 |
 | dynamic_hit | hono (RegExpRouter) | bun | 361.49 | 2,766,324 |
 | dynamic_hit | hono (RegExpRouter) | node | 1043.42 | 958,386 |
@@ -236,7 +236,7 @@ Environment: PHP 8.3.30 NTS with OPcache CLI, PCRE2 10.49, macOS on Apple Silico
 | miss | find-my-way | node | 35.92 | 27,838,401 |
 | miss | chi | go | 75.25 | 13,289,047 |
 | miss | hono (RegExpRouter) | node | 164.30 | 6,086,353 |
-| miss | **ryra** | **php** | **171.65** | **5,825,977** |
+| miss | **ryra-router** | **php** | **171.65** | **5,825,977** |
 | miss | fast-route | php | 760.81 | 1,314,389 |
 | miss | spring PathPattern | java | 1960.63 | 510,039 |
 | miss | actix-router | rust | 5233.88 | 191,063 |

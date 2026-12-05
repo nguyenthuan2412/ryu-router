@@ -1,0 +1,16 @@
+[package]
+name = "ryra-route-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# actix-router supports regex constraints ({id:\d+}) like Ryra/FastRoute.
+actix-router = "0.5"
+http = "0.2"
+# Pin a rustc 1.85-compatible bytestring (actix-router transitive dependency).
+bytestring = "=1.4.0"
+
+[profile.release]
+lto = true
+codegen-units = 1

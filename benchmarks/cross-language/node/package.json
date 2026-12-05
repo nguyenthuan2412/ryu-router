@@ -1,0 +1,10 @@
+{
+    "name": "ryra-route-bench-node",
+    "private": true,
+    "type": "module",
+    "description": "Cross-language dispatch benchmark — find-my-way side",
+    "dependencies": {
+        "find-my-way": "^9.1.0",
+        "hono": "^4.13.23"
+    }
+}

@@ -1,0 +1,58 @@
+{
+    "name": "ryra/route",
+    "description": "The fastest compiled HTTP router for PHP: routes are generated into native PHP switch/if code, with FastRoute-compatible route syntax.",
+    "type": "library",
+    "keywords": [
+        "router",
+        "routing",
+        "fast",
+        "fast-route",
+        "http",
+        "compiled",
+        "codegen"
+    ],
+    "license": "MIT",
+    "homepage": "https://github.com/nguyenthuan2412/ryra-route",
+    "authors": [
+        {
+            "name": "nguyenthuan2412",
+            "email": "thuanvp012van@gmail.com"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/nguyenthuan2412/ryra-route/issues",
+        "source": "https://github.com/nguyenthuan2412/ryra-route"
+    },
+    "require": {
+        "php": ">=8.1"
+    },
+    "require-dev": {
+        "nikic/fast-route": "^1.3",
+        "nyholm/psr7": "^1.8",
+        "phpunit/phpunit": "^10.5",
+        "phroute/phroute": "^2.2",
+        "sunrise/http-router": "^3.4",
+        "symfony/routing": "^7.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Ryra\\Route\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Ryra\\Route\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "test:plain": "php tests/run.php",
+        "bench": "php benchmarks/benchmark.php",
+        "bench:php": "php benchmarks/php-routers.php",
+        "bench:codegen": "php benchmarks/codegen-benchmark.php",
+        "bench:world": "php benchmarks/cross-language/run.php"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

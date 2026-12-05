@@ -1,0 +1,11 @@
+/vendor/
+composer.lock
+.phpunit.result.cache
+.phpunit.cache/
+/benchmarks/cache/
+/benchmarks/cross-language/node/node_modules/
+/benchmarks/cross-language/rust/target/
+/benchmarks/cross-language/java/target/
+/benchmarks/cross-language/results.json
+*.tmp
+.DS_Store

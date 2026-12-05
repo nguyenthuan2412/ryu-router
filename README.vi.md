@@ -1,4 +1,4 @@
-# Ryra Route
+# ryra-router
 
 [English](README.md) | [Tiếng Việt](README.vi.md)
 
@@ -22,14 +22,14 @@
 Package chưa có trên Packagist. Cài từ GitHub:
 
 ```bash
-composer config repositories.ryra-route vcs https://github.com/nguyenthuan2412/ryra-route
-composer require ryra/route:dev-main
+composer config repositories.ryra-router vcs https://github.com/nguyenthuan2412/ryra-router
+composer require ryra-router/route:dev-main
 ```
 
 Khi đã publish Packagist:
 
 ```bash
-composer require ryra/route
+composer require ryra-router/route
 ```
 
 ## Bắt đầu nhanh
@@ -195,7 +195,7 @@ Môi trường: PHP 8.3.30 NTS + OPcache CLI, PCRE2 10.49, macOS Apple Silicon; 
 
 | Triển khai | Static | Dynamic `\d+` | 3 tham số | Miss (404) | Dynamic ops/s | vs FastRoute |
 |---|---:|---:|---:|---:|---:|---:|
-| **Ryra (compiled file)** | **74,99** | **270,74** | **304,12** | **144,54** | **3.693.619** | **7,83×** |
+| **ryra-router (compiled file)** | **74,99** | **270,74** | **304,12** | **144,54** | **3.693.619** | **7,83×** |
 | FastRoute 1.3 | 79,80 | 2120,69 | 2087,04 | 660,70 | 471.544 | 1,00× |
 | Symfony Routing 7 (compiled) | 268,57 | 755,65 | 717,75 | 661,19 | 1.323.369 | 2,81× |
 | PHPRoute 2.2 | 312,79 | 2669,80 | 1304,80 | 1054,16 | 374.560 | 0,79× |
@@ -243,10 +243,10 @@ Môi trường: PHP 8.3.30 NTS + OPcache CLI, PCRE2 10.49, macOS Apple Silicon; 
 
 Đọc kết quả:
 
-- Ryra là router PHP nhanh nhất ở mọi kịch bản (7,8× FastRoute dynamic, 2,8× Symfony compiled, nhanh ~4,6× ở 404).
-- Ryra vượt `hono (RegExpRouter)` ở dynamic regex: 272,66 ns so với 361,49 ns (Bun) và 1043,42 ns (Node).
+- ryra-router là router PHP nhanh nhất ở mọi kịch bản (7,8× FastRoute dynamic, 2,8× Symfony compiled, nhanh ~4,6× ở 404).
+- ryra-router vượt `hono (RegExpRouter)` ở dynamic regex: 272,66 ns so với 361,49 ns (Bun) và 1043,42 ns (Node).
 - `hono` thắng static và miss vì đó là hash lookup được JIT inline (5,88/17,60 ns).
-- `find-my-way` (Node/Bun) nhanh nhất dynamic tổng thể (~1,5–1,6× so với Ryra); PHP userland không theo kịp JIT của V8/JSC ở kịch bản này.
+- `find-my-way` (Node/Bun) nhanh nhất dynamic tổng thể (~1,5–1,6× so với ryra-router); PHP userland không theo kịp JIT của V8/JSC ở kịch bản này.
 - `actix-router` gồm parse URI + cấp phát `Url`/`Path` mỗi lookup như actix-web; Spring `PathPattern` quét pattern tuyến tính.
 
 Tái lập:

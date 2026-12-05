@@ -7,7 +7,7 @@
          failOnWarning="true"
          failOnRisky="true">
     <testsuites>
-        <testsuite name="Ryra Route">
+        <testsuite name="ryra-router">
             <directory>tests</directory>
         </testsuite>
     </testsuites>

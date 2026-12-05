@@ -1,5 +1,5 @@
 {
-    "name": "ryra/route",
+    "name": "ryra-router/route",
     "description": "The fastest compiled HTTP router for PHP: routes are generated into native PHP switch/if code, with FastRoute-compatible route syntax.",
     "type": "library",
     "keywords": [
@@ -12,7 +12,7 @@
         "codegen"
     ],
     "license": "MIT",
-    "homepage": "https://github.com/nguyenthuan2412/ryra-route",
+    "homepage": "https://github.com/nguyenthuan2412/ryra-router",
     "authors": [
         {
             "name": "nguyenthuan2412",
@@ -20,8 +20,8 @@
         }
     ],
     "support": {
-        "issues": "https://github.com/nguyenthuan2412/ryra-route/issues",
-        "source": "https://github.com/nguyenthuan2412/ryra-route"
+        "issues": "https://github.com/nguyenthuan2412/ryra-router/issues",
+        "source": "https://github.com/nguyenthuan2412/ryra-router"
     },
     "require": {
         "php": ">=8.1"

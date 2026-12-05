@@ -1,4 +1,4 @@
-# Ryra Route
+# ryra-router
 
 [English](README.md) | [Tiếng Việt](README.vi.md)
 
@@ -22,14 +22,14 @@
 The package is not on Packagist yet. Install it from GitHub:
 
 ```bash
-composer config repositories.ryra-route vcs https://github.com/nguyenthuan2412/ryra-route
-composer require ryra/route:dev-main
+composer config repositories.ryra-router vcs https://github.com/nguyenthuan2412/ryra-router
+composer require ryra-router/route:dev-main
 ```
 
 When published to Packagist:
 
 ```bash
-composer require ryra/route
+composer require ryra-router/route
 ```
 
 ## Quick start
@@ -195,7 +195,7 @@ Environment: PHP 8.3.30 NTS with OPcache CLI, PCRE2 10.49, macOS on Apple Silico
 
 | Implementation | Static | Dynamic `\d+` | 3 params | Miss (404) | Dynamic ops/s | vs FastRoute |
 |---|---:|---:|---:|---:|---:|---:|
-| **Ryra (compiled file)** | **74.99** | **270.74** | **304.12** | **144.54** | **3,693,619** | **7.83×** |
+| **ryra-router (compiled file)** | **74.99** | **270.74** | **304.12** | **144.54** | **3,693,619** | **7.83×** |
 | FastRoute 1.3 | 79.80 | 2120.69 | 2087.04 | 660.70 | 471,544 | 1.00× |
 | Symfony Routing 7 (compiled) | 268.57 | 755.65 | 717.75 | 661.19 | 1,323,369 | 2.81× |
 | PHPRoute 2.2 | 312.79 | 2669.80 | 1304.80 | 1054.16 | 374,560 | 0.79× |
@@ -243,10 +243,10 @@ Environment: PHP 8.3.30 NTS with OPcache CLI, PCRE2 10.49, macOS on Apple Silico
 
 Reading the results:
 
-- Ryra is the fastest PHP router in every scenario (7.8× FastRoute dynamic, 2.8× Symfony compiled, ~4.6× faster 404).
-- Ryra beats `hono (RegExpRouter)` on dynamic regex dispatch: 272.66 ns vs 361.49 ns (Bun) and 1043.42 ns (Node).
+- ryra-router is the fastest PHP router in every scenario (7.8× FastRoute dynamic, 2.8× Symfony compiled, ~4.6× faster 404).
+- ryra-router beats `hono (RegExpRouter)` on dynamic regex dispatch: 272.66 ns vs 361.49 ns (Bun) and 1043.42 ns (Node).
 - `hono` wins static and miss because those are JIT-inlined hash lookups (5.88/17.60 ns).
-- `find-my-way` (Node/Bun) is the fastest dynamic router overall (~1.5–1.6× faster than Ryra); PHP userland cannot match V8/JSC JIT there.
+- `find-my-way` (Node/Bun) is the fastest dynamic router overall (~1.5–1.6× faster than ryra-router); PHP userland cannot match V8/JSC JIT there.
 - `actix-router` includes URI parse + `Url`/`Path` allocation per lookup, as used in actix-web; Spring `PathPattern` scans patterns linearly.
 
 Reproduce:

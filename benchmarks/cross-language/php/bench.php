@@ -103,9 +103,9 @@ for ($i = 0; $i < 100; ++$i) {
     $dynamicUris[] = '/api/v1/resource' . $i . '/' . (100000 + $i);
 }
 
-bench('ryra', 'php', 'static_hit', $staticUris, static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
-bench('ryra', 'php', 'dynamic_hit', $dynamicUris, static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
-bench('ryra', 'php', 'miss', ['/nope/x/y'], static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
+bench('ryra-router', 'php', 'static_hit', $staticUris, static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
+bench('ryra-router', 'php', 'dynamic_hit', $dynamicUris, static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
+bench('ryra-router', 'php', 'miss', ['/nope/x/y'], static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
 
 if (class_exists(\FastRoute\RouteCollector::class)) {
     $fastRoute = \FastRoute\simpleDispatcher(static function (\FastRoute\RouteCollector $collector): void {

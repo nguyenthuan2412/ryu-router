@@ -5,11 +5,11 @@ declare(strict_types=1);
 /**
  * PHP router shoot-out (dispatch only, no HTTP stack).
  *
- * Compares Ryra with the fastest installable PHP routers that support regex
+ * Compares ryra-router with the fastest installable PHP routers that support regex
  * constraints in paths ({id:\d+} or equivalent):
  *
- *   - Ryra (compiled dispatcher file)
- *   - Ryra (tables loaded from a compiled PHP file)
+ *   - ryra-router (compiled dispatcher file)
+ *   - ryra-router (tables loaded from a compiled PHP file)
  *   - nikic/fast-route
  *   - symfony/routing (CompiledUrlMatcher)
  *   - phroute/phroute
@@ -30,7 +30,7 @@ use Phroute\Phroute\Dispatcher as PhrouteDispatcher;
 use Phroute\Phroute\RouteCollector as PhrouteCollector;
 use Ryra\Core\Route\CodeGenerator;
 use Ryra\Core\Route\Dispatcher\Dispatcher as RyraDispatcher;
-use Ryra\Core\Route\Router as RyraRouter;
+use Ryra\Core\Route\Router as ryra-router;
 use Sunrise\Http\Router\Loader\LoaderInterface;
 use Sunrise\Http\Router\ReferenceResolver;
 use Sunrise\Http\Router\Route as SunriseRoute;
@@ -108,9 +108,9 @@ $register = static function (string $name, bool $regex, callable $factory) use (
     ];
 };
 
-// ------------------------------------------------------------------ Ryra compiled dispatcher
-$register('ryra (compiled file)', true, static function (): array {
-    $router = new RyraRouter();
+// ------------------------------------------------------------------ ryra-router compiled dispatcher
+$register('ryra-router (compiled file)', true, static function (): array {
+    $router = new ryra-router();
 
     for ($i = 0; $i < 100; ++$i) {
         $router->get('/static/route' . $i, 'h');

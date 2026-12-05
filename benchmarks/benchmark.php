@@ -3,14 +3,14 @@
 declare(strict_types=1);
 
 /**
- * Ryra Route micro-benchmark: dispatch only, no HTTP stack, no I/O.
+ * ryra-router micro-benchmark: dispatch only, no HTTP stack, no I/O.
  *
  * Usage:
  *   php benchmarks/benchmark.php [iterations=300000]
  *
  * Compares:
- *   - Ryra (compiled dispatcher file)
- *   - Ryra (tables loaded from a compiled PHP file)
+ *   - ryra-router (compiled dispatcher file)
+ *   - ryra-router (tables loaded from a compiled PHP file)
  *   - FastRoute (nikic/fast-route), when installed via composer
  */
 
@@ -90,7 +90,7 @@ $compiledClass = require $cacheFile . '.dispatcher.php';
 $cachedDispatcher = new $compiledClass();
 
 $implementations = [
-    'ryra (compiled file)' => static fn (string $method, string $uri): array => $cachedDispatcher->dispatch($method, $uri),
+    'ryra-router (compiled file)' => static fn (string $method, string $uri): array => $cachedDispatcher->dispatch($method, $uri),
 ];
 
 if (class_exists(\FastRoute\RouteCollector::class)) {
@@ -118,7 +118,7 @@ $scenarios = [
 ];
 
 printf(
-    "Ryra Route benchmark — %d iterations, PHP %s, PCRE %s\n",
+    "ryra-router benchmark — %d iterations, PHP %s, PCRE %s\n",
     $iterations,
     PHP_VERSION,
     PCRE_VERSION,

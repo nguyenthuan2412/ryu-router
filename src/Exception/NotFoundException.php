@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Route\Exception;
+namespace Ryra\Core\Route\Exception;
 
 use RuntimeException;
 
 /**
- * Thrown by {@see \Ryra\Route\Router::run()} when no route matches the URI.
+ * Thrown by {@see \Ryra\Core\Route\Router::run()} when no route matches the URI.
  */
 final class NotFoundException extends RuntimeException
 {

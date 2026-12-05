@@ -36,12 +36,12 @@
     },
     "autoload": {
         "psr-4": {
-            "Ryra\\Route\\": "src/"
+            "Ryra\\Core\\Route\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Ryra\\Route\\Tests\\": "tests/"
+            "Ryra\\Core\\Route\\Tests\\": "tests/"
         }
     },
     "scripts": {

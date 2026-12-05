@@ -39,8 +39,8 @@ composer require ryra/route
 ### Quick start
 
 ```php
-use Ryra\Route\Dispatcher\Dispatcher;
-use Ryra\Route\Router;
+use Ryra\Core\Route\Dispatcher\Dispatcher;
+use Ryra\Core\Route\Router;
 
 $router = new Router();
 
@@ -252,8 +252,8 @@ composer require ryra/route
 ### Bắt đầu nhanh
 
 ```php
-use Ryra\Route\Dispatcher\Dispatcher;
-use Ryra\Route\Router;
+use Ryra\Core\Route\Dispatcher\Dispatcher;
+use Ryra\Core\Route\Router;
 
 $router = new Router();
 

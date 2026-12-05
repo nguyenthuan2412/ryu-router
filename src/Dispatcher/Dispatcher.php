@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Route\Dispatcher;
+namespace Ryra\Core\Route\Dispatcher;
 
-use Ryra\Route\Cache;
-use Ryra\Route\CodeGenerator;
-use Ryra\Route\Exception\CacheException;
+use Ryra\Core\Route\Cache;
+use Ryra\Core\Route\CodeGenerator;
+use Ryra\Core\Route\Exception\CacheException;
 
 /**
  * Facade over the compiled dispatcher.
@@ -14,7 +14,7 @@ use Ryra\Route\Exception\CacheException;
  * There is no runtime matcher: the route tables are generated into a PHP file
  * and loaded with a single require(). Handlers and middleware must be
  * exportable; closures are rejected with
- * {@see \Ryra\Route\Exception\CacheException}.
+ * {@see \Ryra\Core\Route\Exception\CacheException}.
  *
  * Result contract (identical to FastRoute):
  *

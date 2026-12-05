@@ -13,7 +13,7 @@ set_error_handler(static function (int $severity, string $message, string $file,
 });
 
 spl_autoload_register(static function (string $class): void {
-    $prefix = 'Ryra\\Route\\';
+    $prefix = 'Ryra\\Core\\Route\\';
 
     if (!str_starts_with($class, $prefix)) {
         return;
@@ -26,15 +26,15 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
-use Ryra\Route\CodeGenerator;
-use Ryra\Route\Dispatcher\Dispatcher;
-use Ryra\Route\Exception\BadRouteException;
-use Ryra\Route\Exception\CacheException;
-use Ryra\Route\Exception\MethodNotAllowedException;
-use Ryra\Route\Exception\MissingParameterException;
-use Ryra\Route\Exception\NotFoundException;
-use Ryra\Route\Exception\UnknownRouteException;
-use Ryra\Route\Router;
+use Ryra\Core\Route\CodeGenerator;
+use Ryra\Core\Route\Dispatcher\Dispatcher;
+use Ryra\Core\Route\Exception\BadRouteException;
+use Ryra\Core\Route\Exception\CacheException;
+use Ryra\Core\Route\Exception\MethodNotAllowedException;
+use Ryra\Core\Route\Exception\MissingParameterException;
+use Ryra\Core\Route\Exception\NotFoundException;
+use Ryra\Core\Route\Exception\UnknownRouteException;
+use Ryra\Core\Route\Router;
 
 $passed = 0;
 $failed = 0;

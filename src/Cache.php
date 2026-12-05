@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Route;
+namespace Ryra\Core\Route;
 
-use Ryra\Route\Exception\CacheException;
+use Ryra\Core\Route\Exception\CacheException;
 
 /**
  * Exports compiled route tables (plain arrays) to a PHP file and loads them

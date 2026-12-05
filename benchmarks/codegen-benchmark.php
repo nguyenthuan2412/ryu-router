@@ -17,8 +17,8 @@ declare(strict_types=1);
 
 require __DIR__ . '/../vendor/autoload.php';
 
-use Ryra\Route\Dispatcher\Dispatcher;
-use Ryra\Route\Router;
+use Ryra\Core\Route\Dispatcher\Dispatcher;
+use Ryra\Core\Route\Router;
 
 $staticUris = [];
 $dynamicUris = [];

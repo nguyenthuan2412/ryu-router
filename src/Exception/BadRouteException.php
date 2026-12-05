@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Route\Exception;
+namespace Ryra\Core\Route\Exception;
 
 use LogicException;
 

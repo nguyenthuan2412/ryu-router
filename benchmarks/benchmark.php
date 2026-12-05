@@ -20,7 +20,7 @@ if (is_file($autoload)) {
     require $autoload;
 } else {
     spl_autoload_register(static function (string $class): void {
-        $prefix = 'Ryra\\Route\\';
+        $prefix = 'Ryra\\Core\\Route\\';
 
         if (str_starts_with($class, $prefix)) {
             $file = __DIR__ . '/../src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
@@ -32,7 +32,7 @@ if (is_file($autoload)) {
     });
 }
 
-use Ryra\Route\Router;
+use Ryra\Core\Route\Router;
 
 $iterations = isset($argv[1]) ? max(1000, (int) $argv[1]) : 300000;
 

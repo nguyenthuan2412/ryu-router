@@ -18,7 +18,7 @@ if (is_file($autoload)) {
     require $autoload;
 } else {
     spl_autoload_register(static function (string $class): void {
-        $prefix = 'Ryra\\Route\\';
+        $prefix = 'Ryra\\Core\\Route\\';
         $base = dirname(__DIR__, 3) . '/src/';
 
         if (str_starts_with($class, $prefix)) {
@@ -31,8 +31,8 @@ if (is_file($autoload)) {
     });
 }
 
-use Ryra\Route\CodeGenerator;
-use Ryra\Route\Router;
+use Ryra\Core\Route\CodeGenerator;
+use Ryra\Core\Route\Router;
 
 /**
  * @param list<string> $uris

@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Route\Tests;
+namespace Ryra\Core\Route\Tests;
 
 use PHPUnit\Framework\TestCase;
-use Ryra\Route\Dispatcher\Dispatcher;
-use Ryra\Route\Exception\BadRouteException;
-use Ryra\Route\Exception\MethodNotAllowedException;
-use Ryra\Route\Router;
+use Ryra\Core\Route\Dispatcher\Dispatcher;
+use Ryra\Core\Route\Exception\BadRouteException;
+use Ryra\Core\Route\Exception\MethodNotAllowedException;
+use Ryra\Core\Route\Router;
 
 final class RouterTest extends TestCase
 {

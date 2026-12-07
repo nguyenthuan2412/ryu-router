@@ -5,11 +5,11 @@ declare(strict_types=1);
 /**
  * PHP router shoot-out (dispatch only, no HTTP stack).
  *
- * Compares ryra-router with the fastest installable PHP routers that support regex
+ * Compares ryu-router with the fastest installable PHP routers that support regex
  * constraints in paths ({id:\d+} or equivalent):
  *
- *   - ryra-router (compiled dispatcher file)
- *   - ryra-router (tables loaded from a compiled PHP file)
+ *   - ryu-router (compiled dispatcher file)
+ *   - ryu-router (tables loaded from a compiled PHP file)
  *   - nikic/fast-route
  *   - symfony/routing (CompiledUrlMatcher)
  *   - phroute/phroute
@@ -28,9 +28,9 @@ require __DIR__ . '/../vendor/autoload.php';
 use Nyholm\Psr7\ServerRequest;
 use Phroute\Phroute\Dispatcher as PhrouteDispatcher;
 use Phroute\Phroute\RouteCollector as PhrouteCollector;
-use Ryra\Core\Route\CodeGenerator;
-use Ryra\Core\Route\Dispatcher\Dispatcher as RyraDispatcher;
-use Ryra\Core\Route\Router as RyraRouter;
+use Ryu\Route\CodeGenerator;
+use Ryu\Route\Dispatcher\Dispatcher as RyuDispatcher;
+use Ryu\Route\Router as RyuRouter;
 use Sunrise\Http\Router\Loader\LoaderInterface;
 use Sunrise\Http\Router\ReferenceResolver;
 use Sunrise\Http\Router\Route as SunriseRoute;
@@ -108,9 +108,9 @@ $register = static function (string $name, bool $regex, callable $factory) use (
     ];
 };
 
-// ------------------------------------------------------------------ ryra-router compiled dispatcher
-$register('ryra-router (compiled file)', true, static function (): array {
-    $router = new RyraRouter();
+// ------------------------------------------------------------------ ryu-router compiled dispatcher
+$register('ryu-router (compiled file)', true, static function (): array {
+    $router = new RyuRouter();
 
     for ($i = 0; $i < 100; ++$i) {
         $router->get('/static/route' . $i, 'h');
@@ -119,7 +119,7 @@ $register('ryra-router (compiled file)', true, static function (): array {
 
     $router->get('/teams/{team}/projects/{project}/issues/{issue:\d+}', 'h');
 
-    $file = tempnam(sys_get_temp_dir(), 'ryra_route_bench_');
+    $file = tempnam(sys_get_temp_dir(), 'ryu_route_bench_');
     $router->cacheTo($file);
 
     try {
@@ -131,10 +131,10 @@ $register('ryra-router (compiled file)', true, static function (): array {
     }
 
     return [
-        'static' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyraDispatcher::FOUND,
-        'dynamic' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyraDispatcher::FOUND,
-        'three' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyraDispatcher::FOUND,
-        'miss' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyraDispatcher::FOUND,
+        'static' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyuDispatcher::FOUND,
+        'dynamic' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyuDispatcher::FOUND,
+        'three' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyuDispatcher::FOUND,
+        'miss' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyuDispatcher::FOUND,
     ];
 });
 

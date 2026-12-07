@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Core\Route;
+namespace Ryu\Route;
 
-use Ryra\Core\Route\Exception\BadRouteException;
+use Ryu\Route\Exception\BadRouteException;
 
 /**
  * Parses FastRoute-compatible route patterns into plain "route variants".

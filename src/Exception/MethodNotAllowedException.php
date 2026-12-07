@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Core\Route\Exception;
+namespace Ryu\Route\Exception;
 
 use RuntimeException;
 
 /**
- * Thrown by {@see \Ryra\Core\Route\Router::run()} when the URI matches a route
+ * Thrown by {@see \Ryu\Route\Router::run()} when the URI matches a route
  * registered for a different HTTP method.
  */
 final class MethodNotAllowedException extends RuntimeException

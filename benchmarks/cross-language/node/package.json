@@ -1,5 +1,5 @@
 {
-    "name": "ryra-route-bench-node",
+    "name": "ryu-route-bench-node",
     "private": true,
     "type": "module",
     "description": "Cross-language dispatch benchmark — find-my-way side",

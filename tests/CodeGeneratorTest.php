@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Core\Route\Tests;
+namespace Ryu\Route\Tests;
 
 use PHPUnit\Framework\TestCase;
-use Ryra\Core\Route\CodeGenerator;
-use Ryra\Core\Route\Dispatcher\Dispatcher;
-use Ryra\Core\Route\Exception\CacheException;
-use Ryra\Core\Route\Router;
+use Ryu\Route\CodeGenerator;
+use Ryu\Route\Dispatcher\Dispatcher;
+use Ryu\Route\Exception\CacheException;
+use Ryu\Route\Router;
 
 final class CodeGeneratorTest extends TestCase
 {
@@ -31,7 +31,7 @@ final class CodeGeneratorTest extends TestCase
         $data = $router->getData();
         $classic = new Dispatcher($data['static'], $data['trees']);
 
-        $file = sys_get_temp_dir() . '/ryra_codegen_test_' . getmypid() . '.php';
+        $file = sys_get_temp_dir() . '/ryu_codegen_test_' . getmypid() . '.php';
 
         try {
             $class = (new CodeGenerator($data))->write($file);
@@ -77,7 +77,7 @@ final class CodeGeneratorTest extends TestCase
     public function testCacheFileRejectsClosures(): void
     {
         $router = (new Router())->get('/x', static fn (): string => 'x');
-        $file = sys_get_temp_dir() . '/ryra_codegen_closure_' . getmypid() . '.php';
+        $file = sys_get_temp_dir() . '/ryu_codegen_closure_' . getmypid() . '.php';
 
         try {
             $this->expectException(CacheException::class);

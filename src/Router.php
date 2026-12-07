@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Core\Route;
+namespace Ryu\Route;
 
 use Closure;
 use LogicException;
 use RuntimeException;
-use Ryra\Core\Route\DataGenerator\RouteTable;
-use Ryra\Core\Route\Dispatcher\Dispatcher;
-use Ryra\Core\Route\Exception\MethodNotAllowedException;
-use Ryra\Core\Route\Exception\MissingParameterException;
-use Ryra\Core\Route\Exception\NotFoundException;
-use Ryra\Core\Route\Exception\UnknownRouteException;
+use Ryu\Route\DataGenerator\RouteTable;
+use Ryu\Route\Dispatcher\Dispatcher;
+use Ryu\Route\Exception\MethodNotAllowedException;
+use Ryu\Route\Exception\MissingParameterException;
+use Ryu\Route\Exception\NotFoundException;
+use Ryu\Route\Exception\UnknownRouteException;
 
 /**
  * Fluent router facade: collects routes, compiles them once into a static hash

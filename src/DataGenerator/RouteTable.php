@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Core\Route\DataGenerator;
+namespace Ryu\Route\DataGenerator;
 
-use Ryra\Core\Route\Dispatcher\Dispatcher;
-use Ryra\Core\Route\Exception\BadRouteException;
-use Ryra\Core\Route\RouteParser;
+use Ryu\Route\Dispatcher\Dispatcher;
+use Ryu\Route\Exception\BadRouteException;
+use Ryu\Route\RouteParser;
 
 /**
  * Builds the compile-time route tables consumed by the code generator.

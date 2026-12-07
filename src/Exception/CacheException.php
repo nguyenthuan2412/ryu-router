@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Core\Route\Exception;
+namespace Ryu\Route\Exception;
 
 use RuntimeException;
 

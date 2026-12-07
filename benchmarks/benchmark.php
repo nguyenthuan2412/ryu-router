@@ -3,14 +3,14 @@
 declare(strict_types=1);
 
 /**
- * ryra-router micro-benchmark: dispatch only, no HTTP stack, no I/O.
+ * ryu-router micro-benchmark: dispatch only, no HTTP stack, no I/O.
  *
  * Usage:
  *   php benchmarks/benchmark.php [iterations=300000]
  *
  * Compares:
- *   - ryra-router (compiled dispatcher file)
- *   - ryra-router (tables loaded from a compiled PHP file)
+ *   - ryu-router (compiled dispatcher file)
+ *   - ryu-router (tables loaded from a compiled PHP file)
  *   - FastRoute (nikic/fast-route), when installed via composer
  */
 
@@ -20,7 +20,7 @@ if (is_file($autoload)) {
     require $autoload;
 } else {
     spl_autoload_register(static function (string $class): void {
-        $prefix = 'Ryra\\Core\\Route\\';
+        $prefix = 'Ryu\\Route\\';
 
         if (str_starts_with($class, $prefix)) {
             $file = __DIR__ . '/../src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
@@ -32,7 +32,7 @@ if (is_file($autoload)) {
     });
 }
 
-use Ryra\Core\Route\Router;
+use Ryu\Route\Router;
 
 $iterations = isset($argv[1]) ? max(1000, (int) $argv[1]) : 300000;
 
@@ -83,14 +83,14 @@ for ($i = 0; $i < 100; ++$i) {
 }
 
 
-$cacheFile = tempnam(sys_get_temp_dir(), 'ryra_route_bench_');
+$cacheFile = tempnam(sys_get_temp_dir(), 'ryu_route_bench_');
 $router->cacheTo($cacheFile);
 
 $compiledClass = require $cacheFile . '.dispatcher.php';
 $cachedDispatcher = new $compiledClass();
 
 $implementations = [
-    'ryra-router (compiled file)' => static fn (string $method, string $uri): array => $cachedDispatcher->dispatch($method, $uri),
+    'ryu-router (compiled file)' => static fn (string $method, string $uri): array => $cachedDispatcher->dispatch($method, $uri),
 ];
 
 if (class_exists(\FastRoute\RouteCollector::class)) {
@@ -118,7 +118,7 @@ $scenarios = [
 ];
 
 printf(
-    "ryra-router benchmark — %d iterations, PHP %s, PCRE %s\n",
+    "ryu-router benchmark — %d iterations, PHP %s, PCRE %s\n",
     $iterations,
     PHP_VERSION,
     PCRE_VERSION,
@@ -141,13 +141,13 @@ foreach ($scenarios as $scenario => [$method, $uris]) {
     echo "\n";
 }
 
-if (isset($results['dynamic hit (1 param)']['fast-route'], $results['dynamic hit (1 param)']['ryra (memory)'])) {
-    $speedup = $results['dynamic hit (1 param)']['fast-route'] / $results['dynamic hit (1 param)']['ryra (memory)'];
+if (isset($results['dynamic hit (1 param)']['fast-route'], $results['dynamic hit (1 param)']['ryu (memory)'])) {
+    $speedup = $results['dynamic hit (1 param)']['fast-route'] / $results['dynamic hit (1 param)']['ryu (memory)'];
     printf("Dynamic dispatch speedup vs FastRoute: %.2fx\n", $speedup);
 }
 
-if (isset($results['static hit']['fast-route'], $results['static hit']['ryra (memory)'])) {
-    $speedup = $results['static hit']['fast-route'] / $results['static hit']['ryra (memory)'];
+if (isset($results['static hit']['fast-route'], $results['static hit']['ryu (memory)'])) {
+    $speedup = $results['static hit']['fast-route'] / $results['static hit']['ryu (memory)'];
     printf("Static dispatch speedup vs FastRoute:  %.2fx\n", $speedup);
 }
 

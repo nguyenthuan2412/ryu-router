@@ -18,7 +18,7 @@ if (is_file($autoload)) {
     require $autoload;
 } else {
     spl_autoload_register(static function (string $class): void {
-        $prefix = 'Ryra\\Core\\Route\\';
+        $prefix = 'Ryu\\Route\\';
         $base = dirname(__DIR__, 3) . '/src/';
 
         if (str_starts_with($class, $prefix)) {
@@ -31,8 +31,8 @@ if (is_file($autoload)) {
     });
 }
 
-use Ryra\Core\Route\CodeGenerator;
-use Ryra\Core\Route\Router;
+use Ryu\Route\CodeGenerator;
+use Ryu\Route\Router;
 
 /**
  * @param list<string> $uris
@@ -88,7 +88,7 @@ $router->get('/teams/{team}/projects/{project}/issues/{issue:\d+}', 'three');
 
 $data = $router->getData();
 
-$codeFile = tempnam(sys_get_temp_dir(), 'ryra_cross_');
+$codeFile = tempnam(sys_get_temp_dir(), 'ryu_cross_');
 $compiledClass = (new CodeGenerator($data))->write($codeFile);
 require $codeFile;
 @unlink($codeFile);
@@ -103,9 +103,9 @@ for ($i = 0; $i < 100; ++$i) {
     $dynamicUris[] = '/api/v1/resource' . $i . '/' . (100000 + $i);
 }
 
-bench('ryra-router', 'php', 'static_hit', $staticUris, static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
-bench('ryra-router', 'php', 'dynamic_hit', $dynamicUris, static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
-bench('ryra-router', 'php', 'miss', ['/nope/x/y'], static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
+bench('ryu-router', 'php', 'static_hit', $staticUris, static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
+bench('ryu-router', 'php', 'dynamic_hit', $dynamicUris, static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
+bench('ryu-router', 'php', 'miss', ['/nope/x/y'], static fn (string $uri): array => $dispatcher->dispatch('GET', $uri));
 
 if (class_exists(\FastRoute\RouteCollector::class)) {
     $fastRoute = \FastRoute\simpleDispatcher(static function (\FastRoute\RouteCollector $collector): void {

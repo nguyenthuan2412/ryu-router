@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Core\Route\Exception;
+namespace Ryu\Route\Exception;
 
 use InvalidArgumentException;
 
 /**
- * Thrown by {@see \Ryra\Core\Route\Router::url()} when required route parameters
+ * Thrown by {@see \Ryu\Route\Router::url()} when required route parameters
  * are missing.
  */
 final class MissingParameterException extends InvalidArgumentException

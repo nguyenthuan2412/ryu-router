@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Core\Route\Exception;
+namespace Ryu\Route\Exception;
 
 use InvalidArgumentException;
 
 /**
- * Thrown by {@see \Ryra\Core\Route\Router::url()} when the requested route name
+ * Thrown by {@see \Ryu\Route\Router::url()} when the requested route name
  * has not been registered.
  */
 final class UnknownRouteException extends InvalidArgumentException

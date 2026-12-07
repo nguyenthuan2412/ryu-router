@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Core\Route\Tests;
+namespace Ryu\Route\Tests;
 
 use PHPUnit\Framework\TestCase;
-use Ryra\Core\Route\Exception\BadRouteException;
-use Ryra\Core\Route\RouteParser;
+use Ryu\Route\Exception\BadRouteException;
+use Ryu\Route\RouteParser;
 
 final class RouteParserTest extends TestCase
 {

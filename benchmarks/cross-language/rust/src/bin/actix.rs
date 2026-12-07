@@ -2,7 +2,7 @@
 //!
 //! actix-router (the router used by actix-web) supports regex constraints in
 //! path segments, e.g. "{id:\d+}", making it the Rust counterpart of
-//! Ryra/FastRoute route syntax.
+//! Ryu/FastRoute route syntax.
 
 use std::hint::black_box;
 use std::str::FromStr;

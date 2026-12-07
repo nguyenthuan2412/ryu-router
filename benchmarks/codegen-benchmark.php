@@ -17,8 +17,8 @@ declare(strict_types=1);
 
 require __DIR__ . '/../vendor/autoload.php';
 
-use Ryra\Core\Route\Dispatcher\Dispatcher;
-use Ryra\Core\Route\Router;
+use Ryu\Route\Dispatcher\Dispatcher;
+use Ryu\Route\Router;
 
 $staticUris = [];
 $dynamicUris = [];
@@ -38,7 +38,7 @@ $router->get('/teams/{team}/projects/{project}/issues/{issue:\d+}', 'three');
 
 $compileStart = hrtime(true);
 
-$cacheFile = tempnam(sys_get_temp_dir(), 'ryra_compile_');
+$cacheFile = tempnam(sys_get_temp_dir(), 'ryu_compile_');
 $router->cacheTo($cacheFile);
 
 $compiledClass = require $cacheFile . '.dispatcher.php';

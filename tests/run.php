@@ -13,7 +13,7 @@ set_error_handler(static function (int $severity, string $message, string $file,
 });
 
 spl_autoload_register(static function (string $class): void {
-    $prefix = 'Ryra\\Core\\Route\\';
+    $prefix = 'Ryu\\Route\\';
 
     if (!str_starts_with($class, $prefix)) {
         return;
@@ -26,15 +26,15 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
-use Ryra\Core\Route\CodeGenerator;
-use Ryra\Core\Route\Dispatcher\Dispatcher;
-use Ryra\Core\Route\Exception\BadRouteException;
-use Ryra\Core\Route\Exception\CacheException;
-use Ryra\Core\Route\Exception\MethodNotAllowedException;
-use Ryra\Core\Route\Exception\MissingParameterException;
-use Ryra\Core\Route\Exception\NotFoundException;
-use Ryra\Core\Route\Exception\UnknownRouteException;
-use Ryra\Core\Route\Router;
+use Ryu\Route\CodeGenerator;
+use Ryu\Route\Dispatcher\Dispatcher;
+use Ryu\Route\Exception\BadRouteException;
+use Ryu\Route\Exception\CacheException;
+use Ryu\Route\Exception\MethodNotAllowedException;
+use Ryu\Route\Exception\MissingParameterException;
+use Ryu\Route\Exception\NotFoundException;
+use Ryu\Route\Exception\UnknownRouteException;
+use Ryu\Route\Router;
 
 $passed = 0;
 $failed = 0;
@@ -247,7 +247,7 @@ check('direct dispatcher: vars', $dispatcher->dispatch('GET', '/d/5')[2], ['id' 
 
 // ---------------------------------------------------------------- compiled file + cache
 
-$cacheFile = sys_get_temp_dir() . '/ryra_route_test_' . getmypid() . '.php';
+$cacheFile = sys_get_temp_dir() . '/ryu_route_test_' . getmypid() . '.php';
 @unlink($cacheFile);
 @unlink($cacheFile . '.dispatcher.php');
 
@@ -388,7 +388,7 @@ $router->any('/any', 'any_handler');
 $data = $router->getData();
 $tempDispatcher = new Dispatcher($data['static'], $data['trees'], $data['names']);
 
-$codeFile = sys_get_temp_dir() . '/ryra_route_codegen_' . getmypid() . '.php';
+$codeFile = sys_get_temp_dir() . '/ryu_route_codegen_' . getmypid() . '.php';
 @unlink($codeFile);
 
 $generatedClass = (new CodeGenerator($data))->write($codeFile);
@@ -431,7 +431,7 @@ foreach ($codegenCases as [$method, $uri]) {
 
 // ---------------------------------------------------------------- cleanup temp dispatchers
 
-foreach (glob(sys_get_temp_dir() . '/ryra_route_*.php') ?: [] as $tempFile) {
+foreach (glob(sys_get_temp_dir() . '/ryu_route_*.php') ?: [] as $tempFile) {
     @unlink($tempFile);
 }
 

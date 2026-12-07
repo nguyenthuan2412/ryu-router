@@ -1,4 +1,4 @@
-module ryra-bench
+module ryu-bench
 
 go 1.22
 

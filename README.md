@@ -1,4 +1,4 @@
-# ryra-router
+# ryu-router
 
 [English](README.md) | [Tiếng Việt](README.vi.md)
 
@@ -22,21 +22,21 @@
 The package is not on Packagist yet. Install it from GitHub:
 
 ```bash
-composer config repositories.ryra-router vcs https://github.com/nguyenthuan2412/ryra-router
-composer require ryra/route:dev-main
+composer config repositories.ryu-router vcs https://github.com/nguyenthuan2412/ryu-router
+composer require ryu/route:dev-main
 ```
 
 When published to Packagist:
 
 ```bash
-composer require ryra/route
+composer require ryu/route
 ```
 
 ## Quick start
 
 ```php
-use Ryra\Core\Route\Dispatcher\Dispatcher;
-use Ryra\Core\Route\Router;
+use Ryu\Route\Dispatcher\Dispatcher;
+use Ryu\Route\Router;
 
 $router = new Router();
 
@@ -195,7 +195,7 @@ Environment: PHP 8.3.30 NTS with OPcache CLI, PCRE2 10.49, macOS on Apple Silico
 
 | Implementation | Static | Dynamic `\d+` | 3 params | Miss (404) | Dynamic ops/s | vs FastRoute |
 |---|---:|---:|---:|---:|---:|---:|
-| **ryra-router (compiled file)** | **74.99** | **270.74** | **304.12** | **144.54** | **3,693,619** | **7.83×** |
+| **ryu-router (compiled file)** | **74.99** | **270.74** | **304.12** | **144.54** | **3,693,619** | **7.83×** |
 | FastRoute 1.3 | 79.80 | 2120.69 | 2087.04 | 660.70 | 471,544 | 1.00× |
 | Symfony Routing 7 (compiled) | 268.57 | 755.65 | 717.75 | 661.19 | 1,323,369 | 2.81× |
 | PHPRoute 2.2 | 312.79 | 2669.80 | 1304.80 | 1054.16 | 374,560 | 0.79× |
@@ -215,7 +215,7 @@ Environment: PHP 8.3.30 NTS with OPcache CLI, PCRE2 10.49, macOS on Apple Silico
 |---|---|---|---:|---:|
 | static_hit | hono (RegExpRouter) | bun | 5.88 | 170,021,040 |
 | static_hit | hono (RegExpRouter) | node | 17.82 | 56,108,917 |
-| static_hit | **ryra-router** | **php** | **72.94** | **13,709,859** |
+| static_hit | **ryu-router** | **php** | **72.94** | **13,709,859** |
 | static_hit | find-my-way | node | 86.82 | 11,518,122 |
 | static_hit | find-my-way | bun | 91.77 | 10,896,817 |
 | static_hit | fast-route | php | 94.04 | 10,633,559 |
@@ -224,7 +224,7 @@ Environment: PHP 8.3.30 NTS with OPcache CLI, PCRE2 10.49, macOS on Apple Silico
 | static_hit | spring PathPattern | java | 1052.58 | 950,046 |
 | dynamic_hit | find-my-way | node | 169.13 | 5,912,728 |
 | dynamic_hit | find-my-way | bun | 179.64 | 5,566,824 |
-| dynamic_hit | **ryra-router** | **php** | **272.66** | **3,667,572** |
+| dynamic_hit | **ryu-router** | **php** | **272.66** | **3,667,572** |
 | dynamic_hit | chi | go | 330.42 | 3,026,440 |
 | dynamic_hit | hono (RegExpRouter) | bun | 361.49 | 2,766,324 |
 | dynamic_hit | hono (RegExpRouter) | node | 1043.42 | 958,386 |
@@ -236,17 +236,17 @@ Environment: PHP 8.3.30 NTS with OPcache CLI, PCRE2 10.49, macOS on Apple Silico
 | miss | find-my-way | node | 35.92 | 27,838,401 |
 | miss | chi | go | 75.25 | 13,289,047 |
 | miss | hono (RegExpRouter) | node | 164.30 | 6,086,353 |
-| miss | **ryra-router** | **php** | **171.65** | **5,825,977** |
+| miss | **ryu-router** | **php** | **171.65** | **5,825,977** |
 | miss | fast-route | php | 760.81 | 1,314,389 |
 | miss | spring PathPattern | java | 1960.63 | 510,039 |
 | miss | actix-router | rust | 5233.88 | 191,063 |
 
 Reading the results:
 
-- ryra-router is the fastest PHP router in every scenario (7.8× FastRoute dynamic, 2.8× Symfony compiled, ~4.6× faster 404).
-- ryra-router beats `hono (RegExpRouter)` on dynamic regex dispatch: 272.66 ns vs 361.49 ns (Bun) and 1043.42 ns (Node).
+- ryu-router is the fastest PHP router in every scenario (7.8× FastRoute dynamic, 2.8× Symfony compiled, ~4.6× faster 404).
+- ryu-router beats `hono (RegExpRouter)` on dynamic regex dispatch: 272.66 ns vs 361.49 ns (Bun) and 1043.42 ns (Node).
 - `hono` wins static and miss because those are JIT-inlined hash lookups (5.88/17.60 ns).
-- `find-my-way` (Node/Bun) is the fastest dynamic router overall (~1.5–1.6× faster than ryra-router); PHP userland cannot match V8/JSC JIT there.
+- `find-my-way` (Node/Bun) is the fastest dynamic router overall (~1.5–1.6× faster than ryu-router); PHP userland cannot match V8/JSC JIT there.
 - `actix-router` includes URI parse + `Url`/`Path` allocation per lookup, as used in actix-web; Spring `PathPattern` scans patterns linearly.
 
 Reproduce:

@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Ryra\Core\Route\Tests;
+namespace Ryu\Route\Tests;
 
 use PHPUnit\Framework\TestCase;
-use Ryra\Core\Route\Dispatcher\Dispatcher;
-use Ryra\Core\Route\Exception\BadRouteException;
-use Ryra\Core\Route\Exception\MethodNotAllowedException;
-use Ryra\Core\Route\Router;
+use Ryu\Route\Dispatcher\Dispatcher;
+use Ryu\Route\Exception\BadRouteException;
+use Ryu\Route\Exception\MethodNotAllowedException;
+use Ryu\Route\Router;
 
 final class RouterTest extends TestCase
 {
@@ -148,7 +148,7 @@ final class RouterTest extends TestCase
 
     public function testCompiledCacheRoundTrip(): void
     {
-        $file = tempnam(sys_get_temp_dir(), 'ryra_route_test_');
+        $file = tempnam(sys_get_temp_dir(), 'ryu_route_test_');
 
         try {
             $router = new Router();

@@ -21,15 +21,6 @@
 
 ## Cài đặt
 
-Package chưa có trên Packagist. Cài từ GitHub:
-
-```bash
-composer config repositories.ryu-router vcs https://github.com/nguyenthuan2412/ryu-router
-composer require ryu/route:dev-main
-```
-
-Khi đã publish Packagist:
-
 ```bash
 composer require ryu/route
 ```

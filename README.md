@@ -21,15 +21,6 @@
 
 ## Installation
 
-The package is not on Packagist yet. Install it from GitHub:
-
-```bash
-composer config repositories.ryu-router vcs https://github.com/nguyenthuan2412/ryu-router
-composer require ryu/route:dev-main
-```
-
-When published to Packagist:
-
 ```bash
 composer require ryu/route
 ```

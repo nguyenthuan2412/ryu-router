@@ -4,6 +4,8 @@
 
 [![CI](https://github.com/nguyenthuan2412/ryu-router/actions/workflows/ci.yml/badge.svg)](https://github.com/nguyenthuan2412/ryu-router/actions/workflows/ci.yml)
 
+## Giới thiệu
+
 **Router HTTP nhanh nhất cho PHP trong benchmark dispatch.** Route được compile thành code PHP native (`switch`/`if`, không có matcher lúc chạy), handler được resolve sau dispatch, API tương thích FastRoute.
 
 - Không phụ thuộc runtime, PHP >= 8.1.
@@ -22,7 +24,7 @@
 ## Cài đặt
 
 ```bash
-composer require ryu/route
+composer require nguyenthuan2412/ryu-router
 ```
 
 ## Bắt đầu nhanh

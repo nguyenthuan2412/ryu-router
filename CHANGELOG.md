@@ -24,5 +24,5 @@ First stable release of **ryu-router** (formerly `ryra-router` / `ryra/route`).
 
 ### Changed
 
-- Package renamed from `ryra/route` to `ryu/route`; namespace changed from `Ryra\Core\Route` to `Ryu\Route`.
+- Package renamed from `ryra/route` to `nguyenthuan2412/ryu-router`; namespace changed from `Ryra\Core\Route` to `Ryu\Route`.
 - Repository moved to <https://github.com/nguyenthuan2412/ryu-router> and made public.

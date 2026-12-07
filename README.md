@@ -4,6 +4,8 @@
 
 [![CI](https://github.com/nguyenthuan2412/ryu-router/actions/workflows/ci.yml/badge.svg)](https://github.com/nguyenthuan2412/ryu-router/actions/workflows/ci.yml)
 
+## About
+
 **The fastest PHP HTTP router in dispatch microbenchmarks.** Routes are compiled to native PHP code (`switch`/`if`, no runtime matcher), handlers are resolved after dispatch, and the public API is FastRoute-compatible.
 
 - Zero runtime dependencies, PHP >= 8.1.
@@ -22,7 +24,7 @@
 ## Installation
 
 ```bash
-composer require ryu/route
+composer require nguyenthuan2412/ryu-router
 ```
 
 ## Quick start

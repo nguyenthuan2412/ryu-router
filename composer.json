@@ -1,5 +1,5 @@
 {
-    "name": "ryu/route",
+    "name": "nguyenthuan2412/ryu-router",
     "description": "The fastest compiled HTTP router for PHP: routes are generated into native PHP switch/if code, with FastRoute-compatible route syntax.",
     "type": "library",
     "keywords": [

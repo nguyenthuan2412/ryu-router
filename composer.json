@@ -32,7 +32,7 @@
         "phpunit/phpunit": "^10.5",
         "phroute/phroute": "^2.2",
         "sunrise/http-router": "^3.4",
-        "symfony/routing": "^7.1"
+        "symfony/routing": "^6.4 || ^7.0"
     },
     "autoload": {
         "psr-4": {

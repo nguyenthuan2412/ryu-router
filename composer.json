@@ -46,7 +46,6 @@
     },
     "scripts": {
         "test": "phpunit",
-        "test:plain": "php tests/run.php",
         "bench": "php benchmarks/benchmark.php",
         "bench:php": "php benchmarks/php-routers.php",
         "bench:codegen": "php benchmarks/codegen-benchmark.php",

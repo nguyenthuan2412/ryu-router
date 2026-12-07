@@ -173,6 +173,7 @@ final class RouteTable
         }
 
         $tokens = [];
+        $seenNames = [];
 
         foreach ($segments as $index => $segment) {
             if (strpos($segment, "\x00") === false) {
@@ -189,17 +190,31 @@ final class RouteTable
             }
 
             [$name, $requirement] = $placeholders[(int) $match[1]];
+
+            if (isset($seenNames[$name])) {
+                throw new BadRouteException(sprintf(
+                    'Cannot use placeholder "%s" more than once in route "%s".',
+                    $name,
+                    $pattern,
+                ));
+            }
+
+            $seenNames[$name] = true;
             $constraint = null;
 
             if ($requirement !== RouteParser::DEFAULT_REGEX) {
                 $constraint = RouteParser::compileConstraint($requirement);
+                error_clear_last();
 
                 if (@preg_match($constraint, '') === false) {
+                    $reason = error_get_last()['message'] ?? preg_last_error_msg();
+                    $reason = (string) preg_replace('~^preg_match\(\): ~', '', (string) $reason);
+
                     throw new BadRouteException(sprintf(
                         'Invalid parameter constraint "%s" in route "%s": %s. Escape the "~" delimiter if needed.',
                         $requirement,
                         $pattern,
-                        preg_last_error_msg(),
+                        $reason,
                     ));
                 }
             }

@@ -2,6 +2,8 @@
 
 [English](README.md) | [Tiếng Việt](README.vi.md)
 
+[![CI](https://github.com/nguyenthuan2412/ryu-router/actions/workflows/ci.yml/badge.svg)](https://github.com/nguyenthuan2412/ryu-router/actions/workflows/ci.yml)
+
 **The fastest PHP HTTP router in dispatch microbenchmarks.** Routes are compiled to native PHP code (`switch`/`if`, no runtime matcher), handlers are resolved after dispatch, and the public API is FastRoute-compatible.
 
 - Zero runtime dependencies, PHP >= 8.1.
@@ -183,8 +185,7 @@ Canonical upper-case HTTP methods and URIs starting with `/` are expected by the
 ## Testing
 
 ```bash
-composer test        # PHPUnit
-composer test:plain  # dependency-free runner
+composer test  # PHPUnit
 ```
 
 ## Benchmarks

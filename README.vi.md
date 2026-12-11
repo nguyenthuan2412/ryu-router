@@ -64,40 +64,6 @@ composer require nguyenthuan2412/ryu-router
 ## Bắt đầu nhanh
 
 ```php
-use Ryu\Route\Dispatcher\Dispatcher;
-use Ryu\Route\Router;
-
-$router = new Router();
-
-$router->get('/', 'home');
-$router->get('/users/{id:\d+}', 'show_user');
-$router->get('/posts/{year:\d{4}}/{slug}', 'show_post');
-
-$result = $router->dispatch('GET', '/users/42');
-
-// Kết quả tương thích FastRoute:
-// [Dispatcher::FOUND, 'show_user', ['id' => '42']]
-[$status, $handler, $vars] = $result;
-
-if ($status === Dispatcher::FOUND) {
-    // $handler đúng là giá trị bạn đã đăng ký (string hoặc array).
-}
-```
-
-| Hằng số | Giá trị | Dạng kết quả |
-|---|---:|---|
-| `Dispatcher::FOUND` | 0 | `[FOUND, handler, vars]` |
-| `Dispatcher::NOT_FOUND` | 1 | `[NOT_FOUND]` |
-| `Dispatcher::METHOD_NOT_ALLOWED` | 2 | `[METHOD_NOT_ALLOWED, allowedMethods]` |
-
-### Handler: string hoặc array, không phải closure
-
-Router chỉ match route: nó trả lại handler đã lưu và không bao giờ gọi handler.
-Vì dispatcher được compile thành file PHP, handler phải là giá trị mà
-`var_export()` tái tạo được — string hoặc array của scalar. Dưới đây là một
-`index.php` ví dụ hoàn chỉnh:
-
-```php
 <?php
 
 require __DIR__ . '/vendor/autoload.php';
@@ -134,6 +100,7 @@ $uri = $_SERVER['REQUEST_URI'];
 if (false !== $pos = strpos($uri, '?')) {
     $uri = substr($uri, 0, $pos);
 }
+
 $uri = rawurldecode($uri);
 
 $result = $router->dispatch($httpMethod, $uri);
@@ -165,6 +132,18 @@ switch ($result[0]) {
 Chạy bằng `php -S 127.0.0.1:8000 index.php`, rồi mở
 `/posts/2024/hello-world` (ra `post 2024/hello-world`) hoặc `/health`
 (ra `health`).
+
+| Hằng số | Giá trị | Dạng kết quả |
+|---|---:|---|
+| `Dispatcher::FOUND` | 0 | `[FOUND, handler, vars]` |
+| `Dispatcher::NOT_FOUND` | 1 | `[NOT_FOUND]` |
+| `Dispatcher::METHOD_NOT_ALLOWED` | 2 | `[METHOD_NOT_ALLOWED, allowedMethods]` |
+
+### Handler: string hoặc array, không phải closure
+
+Router chỉ match route: nó trả lại handler đã lưu và không bao giờ gọi handler.
+Vì dispatcher được compile thành file PHP, handler phải là giá trị mà
+`var_export()` tái tạo được — string hoặc array của scalar.
 
 ```php
 $router->get('/x', function (array $vars): string {

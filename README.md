@@ -64,40 +64,6 @@ composer require nguyenthuan2412/ryu-router
 ## Quick start
 
 ```php
-use Ryu\Route\Dispatcher\Dispatcher;
-use Ryu\Route\Router;
-
-$router = new Router();
-
-$router->get('/', 'home');
-$router->get('/users/{id:\d+}', 'show_user');
-$router->get('/posts/{year:\d{4}}/{slug}', 'show_post');
-
-$result = $router->dispatch('GET', '/users/42');
-
-// FastRoute-compatible result:
-// [Dispatcher::FOUND, 'show_user', ['id' => '42']]
-[$status, $handler, $vars] = $result;
-
-if ($status === Dispatcher::FOUND) {
-    // $handler is exactly the value you registered (string or array).
-}
-```
-
-| Constant | Value | Result shape |
-|---|---:|---|
-| `Dispatcher::FOUND` | 0 | `[FOUND, handler, vars]` |
-| `Dispatcher::NOT_FOUND` | 1 | `[NOT_FOUND]` |
-| `Dispatcher::METHOD_NOT_ALLOWED` | 2 | `[METHOD_NOT_ALLOWED, allowedMethods]` |
-
-### Handlers: strings or arrays, not closures
-
-The router only matches routes: it returns the handler it stored and never
-calls it. Because the dispatcher is compiled into a PHP file, handlers must be
-values that `var_export()` can reproduce — a string or an array of scalars.
-A complete `index.php` example:
-
-```php
 <?php
 
 require __DIR__ . '/vendor/autoload.php';
@@ -134,6 +100,7 @@ $uri = $_SERVER['REQUEST_URI'];
 if (false !== $pos = strpos($uri, '?')) {
     $uri = substr($uri, 0, $pos);
 }
+
 $uri = rawurldecode($uri);
 
 $result = $router->dispatch($httpMethod, $uri);
@@ -164,6 +131,18 @@ switch ($result[0]) {
 
 Run it with `php -S 127.0.0.1:8000 index.php`, then open
 `/posts/2024/hello-world` (`post 2024/hello-world`) or `/health` (`health`).
+
+| Constant | Value | Result shape |
+|---|---:|---|
+| `Dispatcher::FOUND` | 0 | `[FOUND, handler, vars]` |
+| `Dispatcher::NOT_FOUND` | 1 | `[NOT_FOUND]` |
+| `Dispatcher::METHOD_NOT_ALLOWED` | 2 | `[METHOD_NOT_ALLOWED, allowedMethods]` |
+
+### Handlers: strings or arrays, not closures
+
+The router only matches routes: it returns the handler it stored and never
+calls it. Because the dispatcher is compiled into a PHP file, handlers must be
+values that `var_export()` can reproduce — a string or an array of scalars.
 
 ```php
 $router->get('/x', function (array $vars): string {

@@ -14,6 +14,9 @@ lúc chạy, không regex trừ khi bạn khai báo.
   Symfony ~2,7×** ở route động (các lần đo dao động ±10–20%).
 - **Route tĩnh là tra hash**; route động là cây segment sinh thành mã PHP.
 - **Tương thích cú pháp FastRoute** và cùng dạng kết quả `[FOUND, handler, vars]`.
+- **Handler là dữ liệu, không phải closure**: tên route hoặc
+  `[ClassName::class, 'method']`, do container của bạn resolve — xem
+  [lý do closure bị từ chối](#handler-string-hoặc-array-không-phải-closure).
 - **Constraint biên dịch thành check native**: `\d+` → `ctype_digit()`,
   độ dài cố định → `strlen()`.
 - **File sinh gọn, không dependency**: 201 route → 2.118 dòng / 84.7 KB,
@@ -86,6 +89,83 @@ if ($status === Dispatcher::FOUND) {
 | `Dispatcher::FOUND` | 0 | `[FOUND, handler, vars]` |
 | `Dispatcher::NOT_FOUND` | 1 | `[NOT_FOUND]` |
 | `Dispatcher::METHOD_NOT_ALLOWED` | 2 | `[METHOD_NOT_ALLOWED, allowedMethods]` |
+
+### Handler: string hoặc array, không phải closure
+
+`dispatch()` trả về handler đúng như lúc đăng ký; router không bao giờ gọi nó.
+Vì dispatcher luôn được compile thành file PHP, handler phải là giá trị mà
+`var_export()` tái tạo được: string, hoặc array của scalar.
+
+```php
+final class PostController
+{
+    public function show(array $vars): string
+    {
+        return "post {$vars['year']}/{$vars['slug']}";
+    }
+}
+
+$router = new Router();
+
+// ✅ Tên route: ứng dụng resolve qua container/registry.
+$router->get('/users/{id:\d+}', 'user.show');
+
+// ✅ Tên class + method: class là string, resolve lúc gọi.
+$router->get('/posts/{year:\d{4}}/{slug}', [PostController::class, 'show']);
+
+// ❌ Closure: giữ state runtime nên không ghi được vào file PHP.
+$router->get('/x', function (array $vars): string {
+    return 'x';
+});
+// CacheException: Cannot export route data to a compiled route cache:
+// found an object of class Closure. Use scalar or array handlers when caching.
+
+// ❌ Object nằm trong array handler: bị từ chối vì cùng lý do.
+$router->get('/y', [new PostController(), 'show']);
+```
+
+`dispatch()`, `cacheTo()` và `codegenTo()` đều compile bảng route, nên handler
+không export được sẽ ném lỗi trước khi ghi file. Ứng dụng tự resolve giá trị
+được trả về:
+
+```php
+[$status, $handler, $vars] = $router->dispatch($method, $path);
+
+if ($status !== Dispatcher::FOUND) {
+    // [NOT_FOUND], hoặc [METHOD_NOT_ALLOWED, $allowedMethods]
+    return;
+}
+
+if (is_array($handler)) {
+    // [PostController::class, 'show'] -> dựng controller rồi gọi.
+    [$class, $method] = $handler;
+    $response = $container->get($class)->{$method}($vars);
+} else {
+    // 'user.show' -> tra callable trong registry/container.
+    $response = $container->call($handler, $vars);
+}
+```
+
+Nếu muốn dùng closure cho tiện khi test, giữ chúng ngoài router: đăng ký một
+tên route và giữ `['user.show' => $closure]` trong container của test.
+
+**Vì sao đánh đổi.** Dispatcher đã compile chỉ là một `require()` cộng mã
+`switch` native — đó là lý do nó nhanh hơn `cachedDispatcher()` của FastRoute
+khoảng 9×. Closure phá vỡ mô hình đó: chúng giữ biến `use`, `$this` được bind và
+static state, những thứ `var_export()` không ghi được ra file. Các phương án
+khác đều tệ hơn với một routing core:
+
+- nhúng source của closure (Reflection hoặc thư viện như
+  `laravel/serializable-closure`) thêm dependency và vẫn hỏng khi biến capture
+  là object/resource;
+- giữ runtime matcher riêng cho closure đưa việc match trở lại userland ở mọi
+  request — chậm hơn khoảng 1,5–4× mỗi dispatch trên bộ route benchmark, và tệ
+  hơn nữa khi miss nhiều và phải quét tuần tự.
+
+`ryu-router` là lõi match cho framework, mà framework đã có container để map
+tên handler thành callable. Vì vậy handler là dữ liệu, không phải code.
+`[PostController::class, 'show']` là thoả hiệp thường dùng: tên class là string
+thuần, method được resolve lúc gọi.
 
 ### Đầu vào là path, không phải URL
 
@@ -168,9 +248,11 @@ $result = $compiled->dispatch('GET', '/users/42');
 
 ### Export handler
 
-Handler được lưu trong PHP sinh ra nên phải export được: scalar hoặc array của
-scalar. Closure và object ném `CacheException` lúc compile. Router không bao giờ
-gọi handler; nó chỉ trả handler về.
+Handler được lưu trong PHP sinh ra nên phải export được: string (tên route)
+hoặc array của scalar như `[PostController::class, 'show']`. Closure, object và
+resource ném `CacheException` trước khi ghi file. Router không bao giờ gọi
+handler; nó chỉ trả handler về. Xem
+[Handler: string hoặc array, không phải closure](#handler-string-hoặc-array-không-phải-closure).
 
 ---
 
@@ -347,7 +429,7 @@ composer bench            # PHP, radix, codegen, Node/Bun/Go/Rust/Java
 ## Test và CI
 
 ```bash
-composer test             # PHPUnit: 69 test, 282 assertion
+composer test             # PHPUnit: 74 test, 300 assertion
 ```
 
 CI chạy `composer validate --strict` và bộ test trên PHP 8.1, 8.2, 8.3 và 8.4
@@ -390,9 +472,12 @@ trước khi dispatch.
 Có. `/dir` và `/dir/` là hai route khác nhau.
 
 **Dùng closure làm handler được không?**
-Handler là giá trị opaque được `dispatch()` trả về. Khi compile cache, handler
-phải export được: scalar hoặc array của scalar. Closure bị từ chối với
-`CacheException`.
+Không. Handler được lưu trong PHP sinh ra nên phải export được: string
+(`'user.show'`) hoặc array của scalar (`[PostController::class, 'show']`).
+Closure, object invokable và mọi array chứa object đều ném `CacheException` —
+kể cả khi chỉ gọi `dispatch()`, vì dispatch cũng compile bảng route. Router chỉ
+trả handler về; hãy resolve nó trong container của bạn. Xem
+[Handler](#handler-string-hoặc-array-không-phải-closure).
 
 **Thêm route sau `fromCache()` được không?**
 Không. Cache lưu bảng đã compile, không lưu danh sách route gốc. Router nạp từ

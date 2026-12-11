@@ -14,6 +14,9 @@ runtime route parsing, no regex engine unless you explicitly ask for one.
   Symfony's compiled matcher on dynamic routes (measured runs vary ±10–20%).
 - **Static routes are a hash lookup**; dynamic routes are a generated segment tree.
 - **FastRoute-compatible syntax** and result shape: `[FOUND, handler, vars]`.
+- **Handlers are data, not closures**: a route name or `[ClassName::class,
+  'method']`, resolved by your container — see
+  [why closures are rejected](#handlers-strings-or-arrays-not-closures).
 - **Constraints compile to native checks**: `\d+` becomes `ctype_digit()`,
   fixed lengths become `strlen()`.
 - **Small artifact, zero dependencies**: 201 routes compile to 2,118 lines /
@@ -86,6 +89,83 @@ if ($status === Dispatcher::FOUND) {
 | `Dispatcher::FOUND` | 0 | `[FOUND, handler, vars]` |
 | `Dispatcher::NOT_FOUND` | 1 | `[NOT_FOUND]` |
 | `Dispatcher::METHOD_NOT_ALLOWED` | 2 | `[METHOD_NOT_ALLOWED, allowedMethods]` |
+
+### Handlers: strings or arrays, not closures
+
+`dispatch()` returns the handler exactly as registered; the router never calls
+it. Because the dispatcher is always compiled into a PHP file, a handler must
+be a value that `var_export()` can reproduce: a string, or an array of scalars.
+
+```php
+final class PostController
+{
+    public function show(array $vars): string
+    {
+        return "post {$vars['year']}/{$vars['slug']}";
+    }
+}
+
+$router = new Router();
+
+// ✅ Route name: the application resolves it through its container/registry.
+$router->get('/users/{id:\d+}', 'user.show');
+
+// ✅ Class name + method: the class is a string, resolved when called.
+$router->get('/posts/{year:\d{4}}/{slug}', [PostController::class, 'show']);
+
+// ❌ Closure: captures runtime state that cannot be written to a PHP file.
+$router->get('/x', function (array $vars): string {
+    return 'x';
+});
+// CacheException: Cannot export route data to a compiled route cache:
+// found an object of class Closure. Use scalar or array handlers when caching.
+
+// ❌ Object inside the handler array: rejected for the same reason.
+$router->get('/y', [new PostController(), 'show']);
+```
+
+`dispatch()`, `cacheTo()` and `codegenTo()` all compile the tables, so a
+non-exportable handler throws before any file is written. The application then
+resolves whatever came back:
+
+```php
+[$status, $handler, $vars] = $router->dispatch($method, $path);
+
+if ($status !== Dispatcher::FOUND) {
+    // [NOT_FOUND], or [METHOD_NOT_ALLOWED, $allowedMethods]
+    return;
+}
+
+if (is_array($handler)) {
+    // [PostController::class, 'show'] -> build the controller and call it.
+    [$class, $method] = $handler;
+    $response = $container->get($class)->{$method}($vars);
+} else {
+    // 'user.show' -> look the callable up in your registry/container.
+    $response = $container->call($handler, $vars);
+}
+```
+
+If you want closures for convenience in tests, keep them outside the router:
+register a name and hold `['user.show' => $closure]` in the test container.
+
+**Why this trade-off.** The compiled dispatcher is one `require()` plus native
+`switch` code, which is what makes it ~9× faster than FastRoute's cached
+dispatcher. Closures break that model: they capture `use` variables, a bound
+`$this` and static state, none of which `var_export()` can write to a file. The
+alternatives are worse for a routing core:
+
+- embedding closure source (Reflection or libraries such as
+  `laravel/serializable-closure`) adds dependencies and still fails when a
+  captured value is an object or resource;
+- keeping a runtime matcher only for closures moves matching back into userland
+  on every request — about 1.5–4× slower per dispatch on the benchmark route
+  set, and worse on miss-heavy linear scans.
+
+`ryu-router` is a matching core for frameworks, and frameworks already have a
+container that maps a handler name to a callable. So handlers are data, not
+code. `[PostController::class, 'show']` is the usual compromise: the class name
+is a plain string, the method is resolved at call time.
 
 ### Input contract: a path, not a URL
 
@@ -169,11 +249,14 @@ $result = $compiled->dispatch('GET', '/users/42');
 
 This is the `ryu-router` row in the benchmark below.
 
-### Exportability
+### Handler exportability
 
-Handlers are stored inside generated PHP, so they must be exportable: scalars or
-arrays of scalars. Closures and objects throw `CacheException` at compile time.
-The router never invokes handlers; it only returns them.
+Handlers are stored inside the generated PHP, so they must be exportable:
+a string (a route name) or an array of scalars such as
+`[PostController::class, 'show']`. Closures, objects and resources throw
+`CacheException` before a file is written. The router never invokes handlers;
+it only returns them. See
+[Handlers: strings or arrays, not closures](#handlers-strings-or-arrays-not-closures).
 
 ---
 
@@ -354,7 +437,7 @@ composer bench            # PHP routers, radix, codegen, Node/Bun/Go/Rust/Java
 ## Testing and CI
 
 ```bash
-composer test             # PHPUnit: 69 tests, 282 assertions
+composer test             # PHPUnit: 74 tests, 300 assertions
 ```
 
 CI runs `composer validate --strict` and the test suite on PHP 8.1, 8.2, 8.3
@@ -398,9 +481,12 @@ your application needs decoded values.
 Yes. `/dir` and `/dir/` are different routes.
 
 **Can I use closures as handlers?**
-Handlers are opaque values returned by `dispatch()`. They must be exportable
-when you compile a cache: scalars or arrays of scalars. Closures are rejected
-with `CacheException`.
+No. Handlers are stored inside generated PHP, so they must be exportable: a
+string (`'user.show'`) or an array of scalars (`[PostController::class,
+'show']`). Closures, invokable objects and any array containing an object throw
+`CacheException` — even on a plain `dispatch()`, because dispatching compiles
+the tables. The router only returns the handler; resolve it in your container.
+See [Handlers](#handlers-strings-or-arrays-not-closures).
 
 **Can I add routes after `fromCache()`?**
 No. The cache stores compiled tables, not the source route list. A cache-loaded

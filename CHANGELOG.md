@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.1] - 2026-12-11
+
+### Changed
+
+- Benchmarks are consolidated into one entry point, `benchmarks/run.php`
+  (`composer bench`), covering PHP routers, radix/trie routers, codegen cost and
+  the cross-language comparison.
+- `wilaak/radix-router` and `piko/router` are included in the PHP table as
+  parameter-only radix routers (`:id`, no regex, no compiled-file mode).
+- README benchmark tables refreshed. No runtime or API changes.
+
 ## [1.1.0] - 2026-12-11
 
 **Minimal router API — register, dispatch, compile.** This replaces the 1.0.0

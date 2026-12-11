@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.2] - 2026-12-11
+
+### Fixed
+
+- Handler parameters on `Router` (`addRoute()`, `match()`, every verb helper and
+  `any()`) and on `RouteTable::addRoute()` are typed `string|array` instead of
+  `mixed`. A closure is now rejected at the call site with `TypeError` instead
+  of being stored and failing later with `CacheException`; an array containing
+  an object still passes the type and is rejected with `CacheException` when
+  the tables are compiled.
+- README (EN/VI) documents the handler contract as one runnable `index.php`:
+  register `[PostController::class, 'show']`, dispatch, switch on the result and
+  resolve the handler without a service container.
+
 ## [1.1.1] - 2026-12-11
 
 ### Changed

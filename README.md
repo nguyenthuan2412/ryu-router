@@ -462,7 +462,7 @@ composer bench            # PHP routers, radix, codegen, Node/Bun/Go/Rust/Java
 ## Testing and CI
 
 ```bash
-composer test             # PHPUnit: 74 tests, 300 assertions
+composer test             # PHPUnit: 74 tests, 301 assertions
 ```
 
 CI runs `composer validate --strict` and the test suite on PHP 8.1, 8.2, 8.3

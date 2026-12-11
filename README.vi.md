@@ -456,7 +456,7 @@ composer bench            # PHP, radix, codegen, Node/Bun/Go/Rust/Java
 ## Test và CI
 
 ```bash
-composer test             # PHPUnit: 74 test, 300 assertion
+composer test             # PHPUnit: 74 test, 301 assertion
 ```
 
 CI chạy `composer validate --strict` và bộ test trên PHP 8.1, 8.2, 8.3 và 8.4

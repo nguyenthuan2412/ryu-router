@@ -24,30 +24,6 @@ lúc chạy, không regex trừ khi bạn khai báo.
 
 ---
 
-## Cách hoạt động trong 30 giây
-
-1. **Đăng ký** route.
-2. **Biên dịch** một lần thành file PHP (`cacheTo()` ở bước deploy).
-3. **Dispatch** bằng class đã sinh, hoặc bằng `Router::fromCache()`.
-
-Lúc biên dịch, path tĩnh thành hash map, path động thành cây segment và sinh ra
-PHP native:
-
-```php
-// mã sinh ra, rút gọn
-switch ($segments[2]) {
-    case 'new':
-        return [self::FOUND, 'new_user', [], []];
-    // ...
-}
-
-if ($p3 !== null && ctype_digit($p3)) {
-    return [self::FOUND, 'show_user', ['id' => $p3], []];
-}
-```
-
----
-
 ## Yêu cầu
 
 - PHP >= 8.1
@@ -191,6 +167,30 @@ $router->dispatch('GET', '/users/a%20b');     // ❌ %20 không được decode
 Việc parse `REQUEST_URI`, cắt query và decode percent-encoding là của caller —
 giống FastRoute, matcher của Symfony và mọi router khác trong benchmark. `$vars`
 được trả về đúng như bytes trong path.
+
+---
+
+## Cách hoạt động trong 30 giây
+
+1. **Đăng ký** route.
+2. **Biên dịch** một lần thành file PHP (`cacheTo()` ở bước deploy).
+3. **Dispatch** bằng class đã sinh, hoặc bằng `Router::fromCache()`.
+
+Lúc biên dịch, path tĩnh thành hash map, path động thành cây segment và sinh ra
+PHP native:
+
+```php
+// mã sinh ra, rút gọn
+switch ($segments[2]) {
+    case 'new':
+        return [self::FOUND, 'new_user', []];
+    // ...
+}
+
+if ($p3 !== null && ctype_digit($p3)) {
+    return [self::FOUND, 'show_user', ['id' => $p3]];
+}
+```
 
 ---
 

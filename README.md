@@ -24,30 +24,6 @@ runtime route parsing, no regex engine unless you explicitly ask for one.
 
 ---
 
-## How it works in 30 seconds
-
-1. **Register** routes.
-2. **Compile** them once into a PHP file (`cacheTo()` in your deploy step).
-3. **Dispatch** with the generated class, or with `Router::fromCache()`.
-
-At compile time, static paths become a hash map and dynamic paths become a
-segment tree emitted as native PHP:
-
-```php
-// simplified generated code
-switch ($segments[2]) {
-    case 'new':
-        return [self::FOUND, 'new_user', [], []];
-    // ...
-}
-
-if ($p3 !== null && ctype_digit($p3)) {
-    return [self::FOUND, 'show_user', ['id' => $p3], []];
-}
-```
-
----
-
 ## Requirements
 
 - PHP >= 8.1
@@ -192,6 +168,30 @@ Parsing `REQUEST_URI`, stripping the query, and decoding percent-encoding are
 the caller's job — exactly as with FastRoute, Symfony's matcher and every other
 router in the benchmark. `$vars` are returned exactly as they appear in the
 path.
+
+---
+
+## How it works in 30 seconds
+
+1. **Register** routes.
+2. **Compile** them once into a PHP file (`cacheTo()` in your deploy step).
+3. **Dispatch** with the generated class, or with `Router::fromCache()`.
+
+At compile time, static paths become a hash map and dynamic paths become a
+segment tree emitted as native PHP:
+
+```php
+// simplified generated code
+switch ($segments[2]) {
+    case 'new':
+        return [self::FOUND, 'new_user', []];
+    // ...
+}
+
+if ($p3 !== null && ctype_digit($p3)) {
+    return [self::FOUND, 'show_user', ['id' => $p3]];
+}
+```
 
 ---
 

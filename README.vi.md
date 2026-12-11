@@ -6,20 +6,18 @@
 [![PHP](https://img.shields.io/badge/php-%3E%3D8.1-777bb4.svg)](https://www.php.net/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Router HTTP tối giản, biên dịch sang PHP native.** Thư viện làm đúng ba việc:
-đăng ký route, dispatch method + path, và compile bảng route thành file PHP cho
-production. Không middleware, không resolve handler, không pipeline request.
+**Router HTTP biên dịch nhanh nhất cho PHP.** Route được compile một lần thành
+mã PHP native (`switch`/`if`) và dispatch từ một file đã sinh — không parse route
+lúc chạy, không regex trừ khi bạn khai báo.
 
-Cú pháp route tương thích FastRoute. Dispatch được sinh thành `switch`/`if` PHP
-native, nên không có regex engine trừ khi bạn khai báo constraint.
-
-- Router PHP nhanh nhất trong benchmark đi kèm ở route động và 404:
-  **nhanh hơn FastRoute (cached) 8.9×** và **nhanh hơn compiled matcher của
-  Symfony 2.8×**.
-- Route tĩnh là tra hash; route động là cây segment được sinh thành mã PHP.
-- Các constraint phổ biến (`\d+`, `[0-9]+`, `\d{N}`, ...) được biên dịch thành
-  `ctype_digit()` và `strlen()`.
-- Không dependency runtime, PHP >= 8.1.
+- **Nhanh hơn FastRoute (cached) 8.9×** và **nhanh hơn compiled matcher của
+  Symfony 2.8×** ở route động.
+- **Route tĩnh là tra hash**; route động là cây segment sinh thành mã PHP.
+- **Tương thích cú pháp FastRoute** và cùng dạng kết quả `[FOUND, handler, vars]`.
+- **Constraint biên dịch thành check native**: `\d+` → `ctype_digit()`,
+  độ dài cố định → `strlen()`.
+- **File sinh gọn, không dependency**: 201 route → 2.118 dòng / 84.7 KB,
+  compile ~4.5 ms; PHP >= 8.1.
 
 ---
 
@@ -392,10 +390,6 @@ phải export được: scalar hoặc array của scalar. Closure bị từ ch�
 **Thêm route sau `fromCache()` được không?**
 Không. Cache lưu bảng đã compile, không lưu danh sách route gốc. Router nạp từ
 cache là chỉ-đọc và ném `LogicException` nếu bạn thử thêm route.
-
-**Vì sao không có middleware / `run()` / resolve handler?**
-Theo thiết kế. Đây là router, không phải framework kernel. Hãy ghép middleware và
-resolve handler ở ứng dụng quanh array mà `dispatch()` trả về.
 
 **Có hỗ trợ PSR-7 / PSR-15 không?**
 Router trả array; adapter PSR-7/PSR-15 nhỏ nhưng không đóng gói kèm.

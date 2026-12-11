@@ -15,7 +15,7 @@ lúc chạy, không regex trừ khi bạn khai báo.
 - **Route tĩnh là tra hash**; route động là cây segment sinh thành mã PHP.
 - **Tương thích cú pháp FastRoute** và cùng dạng kết quả `[FOUND, handler, vars]`.
 - **Handler là dữ liệu, không phải closure**: tên route hoặc
-  `[ClassName::class, 'method']`, do container của bạn resolve — xem
+  `[ClassName::class, 'method']` — xem
   [lý do closure bị từ chối](#handler-string-hoặc-array-không-phải-closure).
 - **Constraint biên dịch thành check native**: `\d+` → `ctype_digit()`,
   độ dài cố định → `strlen()`.
@@ -95,7 +95,7 @@ if ($status === Dispatcher::FOUND) {
 Router chỉ match route: nó trả lại handler đã lưu và không bao giờ gọi handler.
 Vì dispatcher được compile thành file PHP, handler phải là giá trị mà
 `var_export()` tái tạo được — string hoặc array của scalar. Dưới đây là một
-script hoàn chỉnh, không cần container:
+`index.php` ví dụ hoàn chỉnh:
 
 ```php
 <?php
@@ -113,21 +113,30 @@ final class PostController
     }
 }
 
+function health(): string
+{
+    return 'health';
+}
+
 $router = new Router();
 
 // Handler là dữ liệu: tên class + method, không bao giờ là closure.
 $router->get('/posts/{year:\d{4}}/{slug}', [PostController::class, 'show']);
 
-// Tên route cũng được; callable thật nằm ngoài router.
+// Tên hàm cũng là string thuần, nên vẫn sống qua bước compile.
 $router->get('/health', 'health');
 
-$handlers = [
-    'health' => static fn (array $vars): string => 'ok',
-];
+// Router cần pathname sạch: ứng dụng cắt query string và decode path
+// trước khi dispatch.
+$httpMethod = $_SERVER['REQUEST_METHOD'];
+$uri = $_SERVER['REQUEST_URI'];
 
-// Trong app thật: $method = $_SERVER['REQUEST_METHOD'];
-// $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-$result = $router->dispatch('GET', '/posts/2024/hello-world');
+if (false !== $pos = strpos($uri, '?')) {
+    $uri = substr($uri, 0, $pos);
+}
+$uri = rawurldecode($uri);
+
+$result = $router->dispatch($httpMethod, $uri);
 
 switch ($result[0]) {
     case Dispatcher::NOT_FOUND:
@@ -142,21 +151,20 @@ switch ($result[0]) {
     case Dispatcher::FOUND:
         [, $handler, $vars] = $result;
 
-        // Không có container: tự resolve giá trị được trả về.
-        if (is_string($handler)) {
-            $handler = $handlers[$handler];       // 'health' -> closure ở trên
-        } elseif (is_array($handler) && is_string($handler[0])) {
-            [$class, $method] = $handler;         // [PostController::class, 'show']
+        // Biến [ClassName::class, 'method'] thành callable.
+        if (is_array($handler)) {
+            [$class, $method] = $handler;
             $handler = [new $class(), $method];
         }
 
-        echo $handler($vars), "\n";               // post 2024/hello-world
+        echo $handler($vars), "\n";   // GET /posts/2024/hello-world -> post 2024/hello-world
         break;
 }
 ```
 
-Nếu có container, bước resolve rút gọn còn một lời gọi:
-`$response = $container->call($handler, $vars);`.
+Chạy bằng `php -S 127.0.0.1:8000 index.php`, rồi mở
+`/posts/2024/hello-world` (ra `post 2024/hello-world`) hoặc `/health`
+(ra `health`).
 
 Hai giá trị bị từ chối — lúc dispatch hoặc lúc compile, vì cả hai đều compile
 bảng route:
@@ -185,8 +193,8 @@ khác đều tệ hơn với một routing core:
   hơn nữa khi miss nhiều và phải quét tuần tự.
 
 Vì vậy handler là dữ liệu, không phải code. Nếu muốn dùng closure cho tiện khi
-test, giữ chúng ngoài router đúng như map `$handlers` ở trên: router chỉ lưu
-`'health'`, closure thuộc về test của bạn.
+test, giữ chúng ngoài router: đăng ký một tên như `'health'` và để test tự
+resolve thành closure.
 
 ### Đầu vào là path, không phải URL
 
@@ -497,7 +505,7 @@ Không. Handler được lưu trong PHP sinh ra nên phải export được: str
 (`'user.show'`) hoặc array của scalar (`[PostController::class, 'show']`).
 Closure, object invokable và mọi array chứa object đều ném `CacheException` —
 kể cả khi chỉ gọi `dispatch()`, vì dispatch cũng compile bảng route. Router chỉ
-trả handler về; hãy resolve nó trong container của bạn. Xem
+trả handler về; ứng dụng của bạn gọi handler đó. Xem
 [Handler](#handler-string-hoặc-array-không-phải-closure).
 
 **Thêm route sau `fromCache()` được không?**

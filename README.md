@@ -15,7 +15,7 @@ runtime route parsing, no regex engine unless you explicitly ask for one.
 - **Static routes are a hash lookup**; dynamic routes are a generated segment tree.
 - **FastRoute-compatible syntax** and result shape: `[FOUND, handler, vars]`.
 - **Handlers are data, not closures**: a route name or `[ClassName::class,
-  'method']`, resolved by your container — see
+  'method']` — see
   [why closures are rejected](#handlers-strings-or-arrays-not-closures).
 - **Constraints compile to native checks**: `\d+` becomes `ctype_digit()`,
   fixed lengths become `strlen()`.
@@ -95,7 +95,7 @@ if ($status === Dispatcher::FOUND) {
 The router only matches routes: it returns the handler it stored and never
 calls it. Because the dispatcher is compiled into a PHP file, handlers must be
 values that `var_export()` can reproduce — a string or an array of scalars.
-Here is one complete script, no container required:
+A complete `index.php` example:
 
 ```php
 <?php
@@ -113,21 +113,30 @@ final class PostController
     }
 }
 
+function health(): string
+{
+    return 'health';
+}
+
 $router = new Router();
 
 // Handlers are data: a class name + method, never a closure.
 $router->get('/posts/{year:\d{4}}/{slug}', [PostController::class, 'show']);
 
-// A route name works too; the callable itself lives outside the router.
+// A function name is a plain string, so it survives compilation too.
 $router->get('/health', 'health');
 
-$handlers = [
-    'health' => static fn (array $vars): string => 'ok',
-];
+// The router expects a clean pathname: the application strips the query
+// string and decodes the path before dispatching.
+$httpMethod = $_SERVER['REQUEST_METHOD'];
+$uri = $_SERVER['REQUEST_URI'];
 
-// In a real app: $method = $_SERVER['REQUEST_METHOD'];
-// $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-$result = $router->dispatch('GET', '/posts/2024/hello-world');
+if (false !== $pos = strpos($uri, '?')) {
+    $uri = substr($uri, 0, $pos);
+}
+$uri = rawurldecode($uri);
+
+$result = $router->dispatch($httpMethod, $uri);
 
 switch ($result[0]) {
     case Dispatcher::NOT_FOUND:
@@ -142,21 +151,19 @@ switch ($result[0]) {
     case Dispatcher::FOUND:
         [, $handler, $vars] = $result;
 
-        // No container: resolve the returned value yourself.
-        if (is_string($handler)) {
-            $handler = $handlers[$handler];       // 'health' -> closure above
-        } elseif (is_array($handler) && is_string($handler[0])) {
-            [$class, $method] = $handler;         // [PostController::class, 'show']
+        // Turn [ClassName::class, 'method'] into a callable.
+        if (is_array($handler)) {
+            [$class, $method] = $handler;
             $handler = [new $class(), $method];
         }
 
-        echo $handler($vars), "\n";               // post 2024/hello-world
+        echo $handler($vars), "\n";   // GET /posts/2024/hello-world -> post 2024/hello-world
         break;
 }
 ```
 
-With a container the resolution collapses to one call:
-`$response = $container->call($handler, $vars);`.
+Run it with `php -S 127.0.0.1:8000 index.php`, then open
+`/posts/2024/hello-world` (`post 2024/hello-world`) or `/health` (`health`).
 
 Two values are rejected — at dispatch or compile time, since both compile the
 tables:
@@ -185,8 +192,8 @@ alternatives are worse for a routing core:
   set, and worse on miss-heavy linear scans.
 
 So handlers are data, not code. If you want closures for convenience in tests,
-keep them outside the router as the `$handlers` map above does: the router
-stores `'health'`, your test owns the closure.
+keep them outside the router: register a name such as `'health'` and let the
+test resolve it to a closure.
 
 ### Input contract: a path, not a URL
 
@@ -506,7 +513,7 @@ No. Handlers are stored inside generated PHP, so they must be exportable: a
 string (`'user.show'`) or an array of scalars (`[PostController::class,
 'show']`). Closures, invokable objects and any array containing an object throw
 `CacheException` — even on a plain `dispatch()`, because dispatching compiles
-the tables. The router only returns the handler; resolve it in your container.
+the tables. The router only returns the handler; your application calls it.
 See [Handlers](#handlers-strings-or-arrays-not-closures).
 
 **Can I add routes after `fromCache()`?**

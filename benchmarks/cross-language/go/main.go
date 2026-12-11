@@ -84,8 +84,13 @@ func main() {
 
 	router.Get("/teams/{team}/projects/{project}/issues/{issue:[0-9]+}", noop)
 
+	// Reuse one RouteContext and reset it, like chi's ServeHTTP does with its
+	// context pool. Allocating a new context per lookup would measure Go's
+	// allocator, not chi's matcher.
+	rctx := chi.NewRouteContext()
+
 	lookup := func(uri string) bool {
-		rctx := chi.NewRouteContext()
+		rctx.Reset()
 
 		return router.Match(rctx, http.MethodGet, uri)
 	}

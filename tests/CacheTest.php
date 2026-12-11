@@ -6,6 +6,7 @@ namespace Ryu\Route\Tests;
 
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Ryu\Route\Cache;
 use Ryu\Route\Dispatcher\Dispatcher;
 use Ryu\Route\Exception\CacheException;
 use Ryu\Route\Router;
@@ -139,7 +140,6 @@ final class CacheTest extends TestCase
             $loaded = Router::fromCache($file);
 
             self::assertSame([Handlers::class, 'staticPing'], $loaded->dispatch('GET', '/a')[1]);
-            self::assertSame('static-ping', $loaded->run('GET', '/a'));
         } finally {
             @unlink($file);
             @unlink($file . '.dispatcher.php');
@@ -154,6 +154,40 @@ final class CacheTest extends TestCase
         $this->expectExceptionMessage('found an object of class');
 
         $router->cacheTo($this->tempPath('object-handler') . '.php');
+    }
+
+    public function testResourceIsNotExportable(): void
+    {
+        $handle = fopen('php://memory', 'rb');
+
+        try {
+            $this->expectException(CacheException::class);
+            $this->expectExceptionMessage('resources are not exportable');
+
+            Cache::assertExportable(['middleware' => [$handle]]);
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    public function testFromCacheWithoutGeneratedDispatcherFallsBackToClassicDispatcher(): void
+    {
+        $file = $this->tempPath('classic') . '.php';
+
+        try {
+            (new Router())->get('/legacy/{id:\d+}', 'h')->cacheTo($file);
+
+            self::assertFileExists($file . '.dispatcher.php');
+            unlink($file . '.dispatcher.php');
+
+            $loaded = Router::fromCache($file);
+
+            self::assertSame('h', $loaded->dispatch('GET', '/legacy/9')[1]);
+            self::assertSame(['id' => '9'], $loaded->dispatch('GET', '/legacy/9')[2]);
+        } finally {
+            @unlink($file);
+            @unlink($file . '.dispatcher.php');
+        }
     }
 
     private function tempPath(string $suffix): string

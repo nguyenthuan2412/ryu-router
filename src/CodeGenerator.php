@@ -14,21 +14,19 @@ use Ryu\Route\Exception\CacheException;
  * and the full dispatch policy (HEAD→GET, `*`, 405) generated in.
  *
  * Compilation always targets a file, which is loaded with `require()`; there
- * is no runtime matcher. Handlers and middleware must therefore be exportable
- * (strings or arrays of strings); closures are rejected with
- * {@see CacheException}. Middleware strings are resolved by the Router at run
- * time, so a resolver can still produce closures/objects for middleware
- * invocation.
+ * is no runtime matcher. Handlers must therefore be exportable (scalars or
+ * arrays of scalars); closures and objects are rejected with
+ * {@see CacheException}.
  */
 final class CodeGenerator
 {
+    /** Bump when the generated code format or layout changes. */
+    public const VERSION = 2;
+
     /** @var array{static: array, trees: array, names: array} */
     private array $data;
 
     private string $className = '';
-
-    /** When true, result() emits the full [FOUND, handler, vars, middleware]. */
-    private bool $emitFullResult = false;
 
     /** @var array<string, string> method => matcher function name */
     private array $methodNames = [];
@@ -48,7 +46,10 @@ final class CodeGenerator
     {
         Cache::assertExportable($this->data, 'route data');
 
-        $shortName = 'Router_' . substr(hash('sha256', serialize($this->data)), 0, 16);
+        $shortName = 'Router_' . substr(hash(
+            'sha256',
+            self::VERSION . '|' . serialize($this->data),
+        ), 0, 16);
         $this->className = $shortName;
 
         $methods = [];
@@ -132,9 +133,7 @@ final class CodeGenerator
 
         foreach ($this->data['trees'] as $method => $tree) {
             $code .= '            case ' . var_export((string) $method, true) . ":\n";
-            $this->emitFullResult = true;
             $code .= $this->emitNode($tree, 1, 3, []);
-            $this->emitFullResult = false;
             $code .= "                break;\n";
         }
 
@@ -156,7 +155,7 @@ final class CodeGenerator
                 $function = $this->methodNames['GET'];
                 $code .= "            \$match = \$this->{$function}(\$segments, \$count);\n\n";
                 $code .= "            if (\$match !== null) {\n";
-                $code .= "                return [self::FOUND, \$match[0], \$match[1], \$match[2]];\n";
+                $code .= "                return \$match;\n";
                 $code .= "            }\n";
             }
 
@@ -179,7 +178,7 @@ final class CodeGenerator
                 $function = $this->methodNames['*'];
                 $code .= "            \$match = \$this->{$function}(\$segments, \$count);\n\n";
                 $code .= "            if (\$match !== null) {\n";
-                $code .= "                return [self::FOUND, \$match[0], \$match[1], \$match[2]];\n";
+                $code .= "                return \$match;\n";
                 $code .= "            }\n";
             }
 
@@ -238,7 +237,7 @@ final class CodeGenerator
      * that fail simply fall through to the parameter/catch-all blocks, which
      * reproduces the precedence and backtracking of the compile-time tables.
      *
-     * @param array{s: array, p: null|array, w: null|array, h: null|array} $node
+     * @param array{s: array, p: null|array, w: null|array, h: mixed} $node
      * @param array<string, string> $vars
      */
     private function emitNode(array $node, int $index, int $indent, array $vars): string
@@ -250,6 +249,36 @@ final class CodeGenerator
             $code .= $pad . 'if ($count === ' . $index . ") {\n";
             $code .= $pad . '    return ' . $this->result($node['h'], $vars) . ";\n";
             $code .= $pad . "}\n";
+        }
+
+        // Flatten chains like "/api" -> "/v1" into one && condition instead of
+        // nested single-case switches. Only nodes without other branches can be
+        // flattened, so matching/backtracking semantics are unchanged.
+        if ($node['h'] === null
+            && $node['p'] === null
+            && $node['w'] === null
+            && count($node['s']) === 1
+        ) {
+            $conditions = [];
+
+            while ($node['h'] === null
+                && $node['p'] === null
+                && $node['w'] === null
+                && count($node['s']) === 1
+            ) {
+                $segment = array_key_first($node['s']);
+                $conditions[] = '($segments[' . $index . '] ?? null) === '
+                    . var_export((string) $segment, true);
+
+                $node = $node['s'][$segment];
+                ++$index;
+            }
+
+            $code .= $pad . 'if (' . implode(' && ', $conditions) . ") {\n";
+            $code .= $this->emitNode($node, $index, $indent + 1, $vars);
+            $code .= $pad . "}\n";
+
+            return $code;
         }
 
         if ($node['s'] !== []) {
@@ -268,14 +297,24 @@ final class CodeGenerator
             foreach ($node['p'] as $entry) {
                 [$name, $constraint, $child, $checker, $expectedLength] = $entry;
                 $var = '$p' . $index . '_' . $this->safeName($name);
-
-                $code .= $pad . $var . ' = $segments[' . $index . '] ?? null;' . "\n";
-                $code .= $pad . 'if (' . $this->paramCondition($var, (int) $checker, $constraint, (int) $expectedLength) . ") {\n";
-
                 $childVars = $vars;
                 $childVars[$name] = $var;
-                $code .= $this->emitNode($child, $index + 1, $indent + 1, $childVars);
+                $condition = $this->paramCondition($var, (int) $checker, $constraint, (int) $expectedLength);
 
+                $code .= $pad . $var . ' = $segments[' . $index . '] ?? null;' . "\n";
+
+                // Merge the terminal count check into the param condition: a
+                // miss at the wrong depth then skips ctype_digit()/preg_match().
+                if ($this->isTerminal($child)) {
+                    $code .= $pad . 'if ($count === ' . ($index + 1) . ' && ' . $condition . ") {\n";
+                    $code .= $pad . '    return ' . $this->result($child['h'], $childVars) . ";\n";
+                    $code .= $pad . "}\n";
+
+                    continue;
+                }
+
+                $code .= $pad . 'if (' . $condition . ") {\n";
+                $code .= $this->emitNode($child, $index + 1, $indent + 1, $childVars);
                 $code .= $pad . "}\n";
             }
         }
@@ -285,7 +324,7 @@ final class CodeGenerator
             $code .= $pad . $var . " = implode('/', array_slice(\$segments, " . $index . "));\n";
 
             foreach ($node['w'] as $position => $entry) {
-                [$name, $constraint, $handler, $middleware, $checker] = $entry;
+                [$name, $constraint, $handler, $checker] = $entry;
 
                 $wildcardVar = $var . '_' . $position;
                 $code .= $pad . $wildcardVar . ' = ' . $var . ";\n";
@@ -293,13 +332,13 @@ final class CodeGenerator
 
                 if ($condition !== 'true') {
                     $code .= $pad . 'if (' . $condition . ") {\n";
-                    $code .= $pad . '    return ' . $this->result([$handler, $middleware], $vars + [$name => $wildcardVar]) . ";\n";
+                    $code .= $pad . '    return ' . $this->result($handler, $vars + [$name => $wildcardVar]) . ";\n";
                     $code .= $pad . "}\n";
 
                     continue;
                 }
 
-                $code .= $pad . 'return ' . $this->result([$handler, $middleware], $vars + [$name => $wildcardVar]) . ";\n";
+                $code .= $pad . 'return ' . $this->result($handler, $vars + [$name => $wildcardVar]) . ";\n";
             }
         }
 
@@ -307,10 +346,17 @@ final class CodeGenerator
     }
 
     /**
-     * @param array{0: mixed, 1: array} $terminal
+     * @param array{s: array, p: null|array, w: null|array, h: mixed} $node
+     */
+    private function isTerminal(array $node): bool
+    {
+        return $node['h'] !== null && $node['s'] === [] && $node['p'] === null && $node['w'] === null;
+    }
+
+    /**
      * @param array<string, string> $vars
      */
-    private function result(array $terminal, array $vars): string
+    private function result(mixed $handler, array $vars): string
     {
         $variables = [];
 
@@ -318,16 +364,8 @@ final class CodeGenerator
             $variables[] = var_export($name, true) . ' => ' . $expression;
         }
 
-        $handler = var_export($terminal[0], true);
-        $middleware = var_export($terminal[1], true);
-
-        if ($this->emitFullResult) {
-            return '[self::FOUND, ' . $handler . ', ['
-                . implode(', ', $variables) . '], ' . $middleware . ']';
-        }
-
-        return '[' . $handler . ', ['
-            . implode(', ', $variables) . '], ' . $middleware . ']';
+        return '[self::FOUND, ' . var_export($handler, true) . ', ['
+            . implode(', ', $variables) . ']]';
     }
 
     private function paramCondition(string $var, int $checker, ?string $constraint, int $expectedLength): string

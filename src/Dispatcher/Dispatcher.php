@@ -12,13 +12,13 @@ use Ryu\Route\Exception\CacheException;
  * Facade over the compiled dispatcher.
  *
  * There is no runtime matcher: the route tables are generated into a PHP file
- * and loaded with a single require(). Handlers and middleware must be
- * exportable; closures are rejected with
+ * and loaded with a single require(). Handlers must be exportable; closures
+ * and objects are rejected with
  * {@see \Ryu\Route\Exception\CacheException}.
  *
  * Result contract (identical to FastRoute):
  *
- *   FOUND:              [self::FOUND, $handler, $vars, $middleware]
+ *   FOUND:              [self::FOUND, $handler, $vars]
  *   NOT_FOUND:          [self::NOT_FOUND]
  *   METHOD_NOT_ALLOWED: [self::METHOD_NOT_ALLOWED, $allowedMethods]
  *
@@ -51,10 +51,10 @@ final class Dispatcher
         Cache::assertExportable($data, 'route data');
 
         try {
-            $hash = hash('sha256', serialize($data));
+            $hash = hash('sha256', CodeGenerator::VERSION . '|' . serialize($data));
         } catch (\Throwable $exception) {
             throw new CacheException(
-                'Route handlers and middleware must be exportable (strings or arrays of strings).',
+                'Route handlers must be exportable (scalars or arrays of scalars).',
                 0,
                 $exception,
             );

@@ -3,29 +3,62 @@
 [English](README.md) | [Tiếng Việt](README.vi.md)
 
 [![CI](https://github.com/nguyenthuan2412/ryu-router/actions/workflows/ci.yml/badge.svg)](https://github.com/nguyenthuan2412/ryu-router/actions/workflows/ci.yml)
+[![PHP](https://img.shields.io/badge/php-%3E%3D8.1-777bb4.svg)](https://www.php.net/)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Giới thiệu
+**Router HTTP tối giản, biên dịch sang PHP native.** Thư viện làm đúng ba việc:
+đăng ký route, dispatch method + path, và compile bảng route thành file PHP cho
+production. Không middleware, không resolve handler, không pipeline request.
 
-**Router HTTP nhanh nhất cho PHP trong benchmark dispatch.** Route được compile thành code PHP native (`switch`/`if`, không có matcher lúc chạy), handler được resolve sau dispatch, API tương thích FastRoute.
+Cú pháp route tương thích FastRoute. Dispatch được sinh thành `switch`/`if` PHP
+native, nên không có regex engine trừ khi bạn khai báo constraint.
 
-- Không phụ thuộc runtime, PHP >= 8.1.
-- Một cơ chế dispatch duy nhất: compile route ra file PHP rồi `require()`.
-- Route tĩnh: tra hash với mảng kết quả precompute.
-- Route động: matcher theo prefix/segment được sinh thành PHP native, hỗ trợ backtracking, segment tuỳ chọn và catch-all.
-- Regex chỉ chạy khi bạn khai báo (`{id:\d+}`); constraint phổ biến được compile thành `ctype_digit()` / `strlen()`.
-- Kết quả tương thích FastRoute: `[status, handler, vars, middleware]`.
-- Nhanh hơn FastRoute 7,8–8,5× trong benchmark dispatch (PHP 8.3, OPcache CLI).
+- Router PHP nhanh nhất trong benchmark đi kèm ở route động và 404:
+  **nhanh hơn FastRoute (cached) 8.9×** và **nhanh hơn compiled matcher của
+  Symfony 2.8×**.
+- Route tĩnh là tra hash; route động là cây segment được sinh thành mã PHP.
+- Các constraint phổ biến (`\d+`, `[0-9]+`, `\d{N}`, ...) được biên dịch thành
+  `ctype_digit()` và `strlen()`.
+- Không dependency runtime, PHP >= 8.1.
+
+---
+
+## Cách hoạt động trong 30 giây
+
+1. **Đăng ký** route.
+2. **Biên dịch** một lần thành file PHP (`cacheTo()` ở bước deploy).
+3. **Dispatch** bằng class đã sinh, hoặc bằng `Router::fromCache()`.
+
+Lúc biên dịch, path tĩnh thành hash map, path động thành cây segment và sinh ra
+PHP native:
+
+```php
+// mã sinh ra, rút gọn
+switch ($segments[2]) {
+    case 'new':
+        return [self::FOUND, 'new_user', [], []];
+    // ...
+}
+
+if ($p3 !== null && ctype_digit($p3)) {
+    return [self::FOUND, 'show_user', ['id' => $p3], []];
+}
+```
+
+---
 
 ## Yêu cầu
 
 - PHP >= 8.1
-- Không cần extension ngoài mặc định (`ctype` có sẵn)
+- Không cần extension ngoài mặc định (`ctype` là chuẩn)
 
 ## Cài đặt
 
 ```bash
 composer require nguyenthuan2412/ryu-router
 ```
+
+---
 
 ## Bắt đầu nhanh
 
@@ -41,55 +74,107 @@ $router->get('/posts/{year:\d{4}}/{slug}', 'show_post');
 
 $result = $router->dispatch('GET', '/users/42');
 
-[$status, $handler, $vars, $middleware] = $result;
+// Kết quả tương thích FastRoute:
+// [Dispatcher::FOUND, 'show_user', ['id' => '42']]
+[$status, $handler, $vars] = $result;
 
 if ($status === Dispatcher::FOUND) {
-    // $handler là id handler exportable (string hoặc array)
-    // $vars    = ['id' => '42']
-    // tự resolve/gọi $handler, hoặc dùng run()
+    // $handler đúng là giá trị bạn đã đăng ký (string hoặc array).
 }
 ```
 
-Hằng trạng thái (giá trị giống FastRoute):
-
-| Hằng | Giá trị | Dạng kết quả |
+| Hằng số | Giá trị | Dạng kết quả |
 |---|---:|---|
-| `Dispatcher::FOUND` | 0 | `[FOUND, handler, vars, middleware]` |
+| `Dispatcher::FOUND` | 0 | `[FOUND, handler, vars]` |
 | `Dispatcher::NOT_FOUND` | 1 | `[NOT_FOUND]` |
 | `Dispatcher::METHOD_NOT_ALLOWED` | 2 | `[METHOD_NOT_ALLOWED, allowedMethods]` |
 
-## Chạy request (handler + middleware)
+### Đầu vào là path, không phải URL
 
-Handler được nhúng vào file compile nên phải **exportable**: string hoặc array of strings. Closure bị từ chối ngay khi compile.
+`dispatch()` là matcher, không phải HTTP request handler. Nó yêu cầu:
+
+- HTTP method **upper-case** chuẩn (`GET`, không phải `get`);
+- **pathname sạch**, bắt đầu bằng `/`, không chứa query string hay fragment.
 
 ```php
-$router->setHandlerResolver(static fn (string $id): mixed => match ($id) {
-    'ping' => static fn (array $vars): string => 'pong',
-    default => $id,
+$router->dispatch('GET', '/users/42');        // ✅
+$router->dispatch('get', '/users/42');        // ❌ 405 (method không chuẩn)
+$router->dispatch('GET', 'users/42');         // ❌ NOT_FOUND (thiếu / đầu)
+$router->dispatch('GET', '/users/42?x=1');    // ❌ query bị coi là một phần path
+$router->dispatch('GET', '/users/a%20b');     // ❌ %20 không được decode
+```
+
+Việc parse `REQUEST_URI`, cắt query và decode percent-encoding là của caller —
+giống FastRoute, matcher của Symfony và mọi router khác trong benchmark. `$vars`
+được trả về đúng như bytes trong path.
+
+---
+
+## Cache cho production
+
+### Build một lần (bước deploy)
+
+```php
+// bin/build-router.php hoặc task deploy
+$router = new Router();
+$router->get('/users/{id:\d+}', 'show_user');
+$router->get('/posts/{year:\d{4}}/{slug}', 'show_post');
+
+$router->cacheTo(__DIR__ . '/cache/routes.php');
+// sinh ra:
+//   cache/routes.php                 bảng đã compile (static, trees, names)
+//   cache/routes.php.dispatcher.php  dispatcher native đã sinh
+```
+
+`cacheTo()` kiểm tra khả năng export, ghi cả hai file atomic (file tạm + rename),
+và gọi OPcache invalidate nếu có. Với 201 route, compile + ghi mất khoảng **4 ms**
+trên máy benchmark.
+
+### Mỗi request
+
+```php
+$router = Router::fromCache(__DIR__ . '/cache/routes.php');
+
+$result = $router->dispatch('GET', '/users/42');
+```
+
+`fromCache()` khôi phục bảng đã compile nhưng **không** khôi phục danh sách route
+gốc, nên router nạp từ cache là chỉ-đọc: thêm route sẽ ném `LogicException`.
+Hãy khai báo đủ route trước khi compile.
+
+Hoặc để thư viện tự build cache ở lần chạy đầu:
+
+```php
+$router = Router::cached(__DIR__ . '/cache/routes.php', function (Router $router): void {
+    $router->get('/users/{id:\d+}', 'show_user');
 });
-
-$router->get('/ping', 'ping');
-
-echo $router->run('GET', '/ping'); // "pong"
 ```
 
-Resolver chạy **sau** dispatch nên có thể trả closure, object từ container, v.v. Middleware id cũng được resolve theo cách này.
+`cached()` nạp file có sẵn và chỉ gọi callback đăng ký khi file chưa tồn tại
+(hoặc khi `$refresh = true`).
+
+### Nhanh nhất: dùng class đã sinh
+
+`Router::fromCache()` cộng thêm một lớp object nhỏ quanh dispatcher đã sinh
+(khoảng 20 ns trong các lần đo). Nếu đã có path sạch, đường ngắn nhất là:
 
 ```php
-$router->middleware('auth'); // middleware toàn cục
+$class = $router->codegenTo(__DIR__ . '/cache/CompiledRouter.php');
+require __DIR__ . '/cache/CompiledRouter.php';
 
-$router->group('/api', function (Router $api): void {
-    $api->get('/users/{id:\d+}', 'show_user');
-}, ['rate_limit']); // middleware theo group
-
-$router->onNotFound(static fn (string $method, string $uri) => response(404, $uri));
-$router->onMethodNotAllowed(
-    static fn (string $method, string $uri, array $allowed) => response(405, $allowed),
-);
+$compiled = new $class();
+$result = $compiled->dispatch('GET', '/users/42');
 ```
 
-Chữ ký middleware: `fn (array $vars, callable $next): mixed`.
-Thứ tự chạy: global → group (ngoài vào trong) → handler.
+Đây là dòng `ryu-router` trong bảng benchmark bên dưới.
+
+### Export handler
+
+Handler được lưu trong PHP sinh ra nên phải export được: scalar hoặc array của
+scalar. Closure và object ném `CacheException` lúc compile. Router không bao giờ
+gọi handler; nó chỉ trả handler về.
+
+---
 
 ## Cú pháp route
 
@@ -103,171 +188,220 @@ Thứ tự chạy: global → group (ngoài vào trong) → handler.
 | `/files/{path:.+}` | catch-all, phải là segment cuối |
 | `/files/{*path}` | viết tắt của `{path:.+}` |
 
-Constraint có thể khớp `/` (`.+`, `.*`, `[\s\S]+`, …) tự động thành catch-all.
+Constraint có thể khớp `/` (`.+`, `.*`, `[\s\S]+`, ...) tự động thành catch-all.
 
-Kiểm tra lúc compile:
+Kiểm tra lúc compile sẽ từ chối:
 
-- placeholder phải chiếm trọn một segment — `/user-{id}.html` ném `BadRouteException`;
-- catch-all phải ở cuối;
-- không dùng cùng tên placeholder hai lần trong một pattern;
-- trùng method + pattern sẽ ném lỗi;
-- cùng vị trí, cùng dạng tham số nhưng khác tên sẽ ném lỗi (`/d/{id}` vs `/d/{name}`); khác constraint thì được phép.
+- placeholder không chiếm trọn một segment (`/user-{id}.html`);
+- catch-all không nằm cuối;
+- trùng tên placeholder trong một pattern (`/x/{id}/{id}`);
+- trùng method + pattern;
+- cùng hình dạng tham số nhưng khác tên ở một vị trí (`/d/{id}` vs `/d/{name}`);
+  khác constraint ở cùng vị trí thì được phép;
+- constraint rỗng/không hợp lệ, optional part rỗng, path quá 256 segment.
 
-## Named route và sinh URL
+Segment tĩnh thắng tham số, tham số thắng catch-all. Matcher có backtracking, nên
+`/a/{y}/c` vẫn khớp khi `/a/b/{x:\d+}` từ chối `b`.
 
-```php
-$router->get('/users/{id:\d+}', 'show_user')->name('user');
-$router->get('/archive[/{year:\d{4}}]', 'archive')->name('archive');
+---
 
-$router->url('user', ['id' => 42]);            // "/users/42"
-$router->url('archive');                       // "/archive"
-$router->url('archive', ['year' => '2024']);   // "/archive/2024"
-```
+## API
 
-Giá trị catch-all giữ dấu `/`; từng segment được URL-encode.
+### Đăng ký route
 
-## Compile cho production
+| Method | Mục đích |
+|---|---|
+| `get()`, `post()`, `put()`, `patch()`, `delete()`, `options()`, `head()` | một HTTP method |
+| `any()` | mọi method (`*`) |
+| `match(array $methods, $pattern, $handler)` | nhiều method |
+| `addRoute($methods, $pattern, $handler)` | dạng cấp thấp |
 
-Chỉ có một cơ chế dispatch: route được compile ra file PHP.
+### Dispatch
 
-```php
-// Bước build (mỗi lần deploy)
-$router->cacheTo(__DIR__ . '/cache/routes.php');
+| Method | Trả về |
+|---|---|
+| `dispatch($method, $uri)` | array tương thích FastRoute |
 
-// Sinh ra:
-//   cache/routes.php                 bảng route + tên (dùng cho url())
-//   cache/routes.php.dispatcher.php  dispatcher native đã sinh
-```
+### Biên dịch và cache
 
-Mỗi request:
+| Method | Mục đích |
+|---|---|
+| `getData()` | bảng đã compile (`static`, `trees`, `names`) |
+| `getDispatcher()` | facade `Dispatcher` trên mã đã sinh |
+| `cacheTo($file)` | ghi bảng + dispatcher, kích hoạt luôn |
+| `fromCache($file)` | nạp bảng (+ dispatcher nếu có) |
+| `cached($file, $register, $refresh = false)` | nạp hoặc build |
+| `codegenTo($file)` | ghi class dispatcher, trả FQCN |
+| `useCodegen($file)` | sinh + kích hoạt dispatcher |
 
-```php
-$router = Router::fromCache(__DIR__ . '/cache/routes.php');
-```
-
-Hoặc tự compile + load:
-
-```php
-$router = Router::cached(__DIR__ . '/cache/routes.php', function (Router $router): void {
-    $router->get('/users/{id:\d+}', 'show_user');
-});
-```
-
-Helper tường minh:
-
-```php
-$class = $router->codegenTo(__DIR__ . '/cache/CompiledRouter.php'); // tên class
-$router->useCodegen(__DIR__ . '/cache/CompiledRouter.php');         // compile + kích hoạt
-```
-
-File sinh ra được ghi atomic và invalidate OPcache. Hãy build/commit trong bước deploy để OPcache giữ class nóng. Handler/middleware phải exportable; closure ném `CacheException`.
-
-## Dùng dispatcher trực tiếp
-
-```php
-$data = $router->getData();
-
-$dispatcher = new Dispatcher($data['static'], $data['trees'], $data['names']);
-$result = $dispatcher->dispatch('GET', '/users/42');
-```
-
-`Dispatcher` compile bảng route ra file PHP rồi `require` (tiện cho script/test). Production nên dùng đường dẫn cache tường minh qua `cacheTo()` để OPcache giữ file nóng.
-
-Dispatcher yêu cầu HTTP method viết hoa chuẩn và URI bắt đầu bằng `/`; `Router` tự chuẩn hoá cả hai.
-
-## Kiểm thử
-
-```bash
-composer test  # PHPUnit
-```
+---
 
 ## Benchmark
 
-Môi trường: PHP 8.3.30 NTS + OPcache CLI, PCRE2 10.49, macOS Apple Silicon; Node 22.14.0, Bun 1.4.5, Rust 1.85.0, Go 1.27.4, Java 22.0.2. Chỉ đo dispatch — không HTTP stack, không network, không gọi handler. Workload: 100 route tĩnh, 100 route động `/api/v1/resource{i}/{id:\d+}`, 1 route 3 tham số, 1.000 URI tra cứu, 2.000.000 lookup mỗi kịch bản sau warm-up. Chỉ gồm router hỗ trợ regex trong path. Đơn vị ns/op (thấp hơn tốt hơn), dao động ±10–20% giữa các lần chạy.
+**Workload.** Chỉ đo dispatch — không HTTP stack, không network, không gọi handler.
+100 route tĩnh, 100 route động `/api/v1/resource{i}/{id:\d+}`, 1 route 3 tham số,
+2.000.000 lookup mỗi scenario sau warm-up. Mọi router nhận pathname sạch, chạy ở
+chế độ production mạnh nhất; build/nạp cache nằm ngoài phép đo. Đơn vị `ns/op`,
+càng thấp càng tốt.
+
+**Môi trường.** PHP 8.3.30 NTS với OPcache CLI, PCRE2 10.49, macOS trên Apple
+Silicon; Node 22.14.0, Bun 1.4.5, Go 1.27.4, Rust 1.85.0, Java 22.0.2. Kết quả
+dao động ±10–20% giữa các lần chạy.
 
 ### Router PHP
 
-| Triển khai | Static | Dynamic `\d+` | 3 tham số | Miss (404) | Dynamic ops/s | vs FastRoute |
-|---|---:|---:|---:|---:|---:|---:|
-| **ryu-router (compiled file)** | **74,99** | **270,74** | **304,12** | **144,54** | **3.693.619** | **7,83×** |
-| FastRoute 1.3 | 79,80 | 2120,69 | 2087,04 | 660,70 | 471.544 | 1,00× |
-| Symfony Routing 7 (compiled) | 268,57 | 755,65 | 717,75 | 661,19 | 1.323.369 | 2,81× |
-| PHPRoute 2.2 | 312,79 | 2669,80 | 1304,80 | 1054,16 | 374.560 | 0,79× |
-| Sunrise HTTP Router 3.4 | 18.229,96 | 20.275,14 | 37.956,16 | 29.624,02 | 49.321 | 0,10× |
+| Thư viện | Chế độ | static | dynamic | miss | dynamic ops/s | so với FastRoute |
+|---|---|---:|---:|---:|---:|---:|
+| **ryu-router** | cache đã compile | **59.71** | **215.94** | **132.53** | **4,630,945** | **8.92×** |
+| FastRoute | `cachedDispatcher()` | 73.20 | 1,925.22 | 547.69 | 519,422 | 1.00× |
+| Symfony Routing | compiled matcher | 233.85 | 609.27 | 500.77 | 1,641,314 | 3.16× |
+| Phroute | dispatcher dựng lúc khởi động | 234.46 | 2,074.88 | 826.58 | 481,955 | 0.93× |
 
-### Chi phí compile
+`ryu-router` được đo bằng class đã sinh nạp từ cache, tương đương
+`cachedDispatcher()` của FastRoute và compiled matcher của Symfony.
+`Router::fromCache()` cộng thêm một lớp object (~20 ns); vẫn là lựa chọn PHP nhanh
+nhất ở route động.
 
-`benchmarks/codegen-benchmark.php` — file sinh ra: **3.036 dòng / 111,3 KB**, compile+write **4,29 ms** (median 3 lần; dispatch tính bằng ns/op):
+Với route 3 tham số, `composer bench:codegen` cho:
 
-| Dispatcher | Static | Dynamic | 3 tham số | Miss |
-|---|---:|---:|---:|---:|
-| compiled file | 67,68 | 272,47 | 303,67 | 140,64 |
+| static | dynamic | 3 params | miss |
+|---:|---:|---:|---:|
+| 61.67 | 223.33 | 248.53 | 126.21 |
 
-### Đa ngôn ngữ (chỉ router hỗ trợ regex)
+Chi phí compile: **2.118 dòng / 84.7 KB**, compile + ghi **~4.5 ms**.
 
-| Kịch bản | Thư viện | Ngôn ngữ | ns/op | ops/sec |
+PHP JIT: với `opcache.jit=tracing` và buffer 128 MB, cùng dispatcher đo được
+**48.62 / 205.93 / 228.62 / 109.45 ns** (static / dynamic / 3 params / miss).
+JIT mặc định tắt; nên bật ở production nếu host cho phép.
+
+### So sánh đa ngôn ngữ
+
+Cùng workload, mỗi thư viện ở chế độ mạnh nhất. Runtime và mô hình bộ nhớ khác
+nhau, nên xem đây là bối cảnh tham khảo.
+
+| Scenario | Thư viện | Ngôn ngữ | ns/op | ops/sec |
 |---|---|---|---:|---:|
-| static_hit | hono (RegExpRouter) | bun | 5,88 | 170.021.040 |
-| static_hit | hono (RegExpRouter) | node | 17,82 | 56.108.917 |
-| static_hit | **ryu-router** | **php** | **72,94** | **13.709.859** |
-| static_hit | find-my-way | node | 86,82 | 11.518.122 |
-| static_hit | find-my-way | bun | 91,77 | 10.896.817 |
-| static_hit | fast-route | php | 94,04 | 10.633.559 |
-| static_hit | chi | go | 153,38 | 6.519.885 |
-| static_hit | actix-router | rust | 537,21 | 1.861.454 |
-| static_hit | spring PathPattern | java | 1052,58 | 950.046 |
-| dynamic_hit | find-my-way | node | 169,13 | 5.912.728 |
-| dynamic_hit | find-my-way | bun | 179,64 | 5.566.824 |
-| dynamic_hit | **ryu-router** | **php** | **272,66** | **3.667.572** |
-| dynamic_hit | chi | go | 330,42 | 3.026.440 |
-| dynamic_hit | hono (RegExpRouter) | bun | 361,49 | 2.766.324 |
-| dynamic_hit | hono (RegExpRouter) | node | 1043,42 | 958.386 |
-| dynamic_hit | spring PathPattern | java | 2294,91 | 435.746 |
-| dynamic_hit | fast-route | php | 2498,66 | 400.214 |
-| dynamic_hit | actix-router | rust | 12.014,93 | 83.230 |
-| miss | hono (RegExpRouter) | bun | 17,60 | 56.804.397 |
-| miss | find-my-way | bun | 30,53 | 32.757.394 |
-| miss | find-my-way | node | 35,92 | 27.838.401 |
-| miss | chi | go | 75,25 | 13.289.047 |
-| miss | hono (RegExpRouter) | node | 164,30 | 6.086.353 |
-| miss | **ryu-router** | **php** | **171,65** | **5.825.977** |
-| miss | fast-route | php | 760,81 | 1.314.389 |
-| miss | spring PathPattern | java | 1960,63 | 510.039 |
-| miss | actix-router | rust | 5233,88 | 191.063 |
+| static_hit | hono (RegExpRouter) | bun | 4.49 | 222,516,859 |
+| static_hit | hono (RegExpRouter) | node | 12.19 | 82,024,223 |
+| static_hit | **ryu-router** | **php** | **59.71** | **16,748,250** |
+| static_hit | chi | go | 63.09 | 15,849,692 |
+| static_hit | find-my-way | node | 67.57 | 14,799,148 |
+| static_hit | fast-route (cached) | php | 73.20 | 13,661,179 |
+| static_hit | find-my-way | bun | 74.01 | 13,511,764 |
+| static_hit | symfony (compiled) | php | 233.85 | 4,276,151 |
+| static_hit | phroute | php | 234.46 | 4,265,165 |
+| static_hit | actix-router | rust | 456.16 | 2,192,213 |
+| static_hit | spring PathPattern | java | 966.47 | 1,034,688 |
+| dynamic_hit | find-my-way | node | 139.97 | 7,144,188 |
+| dynamic_hit | find-my-way | bun | 140.01 | 7,142,131 |
+| dynamic_hit | chi | go | 159.81 | 6,257,482 |
+| dynamic_hit | **ryu-router** | **php** | **215.94** | **4,630,945** |
+| dynamic_hit | hono (RegExpRouter) | bun | 303.74 | 3,292,252 |
+| dynamic_hit | symfony (compiled) | php | 609.27 | 1,641,314 |
+| dynamic_hit | hono (RegExpRouter) | node | 795.96 | 1,256,350 |
+| dynamic_hit | spring PathPattern | java | 1,630.90 | 613,158 |
+| dynamic_hit | fast-route (cached) | php | 1,925.22 | 519,422 |
+| dynamic_hit | phroute | php | 2,074.88 | 481,955 |
+| dynamic_hit | actix-router | rust | 9,121.13 | 109,636 |
+| miss | hono (RegExpRouter) | bun | 13.39 | 74,675,165 |
+| miss | chi | go | 19.39 | 51,573,696 |
+| miss | find-my-way | bun | 21.86 | 45,747,921 |
+| miss | find-my-way | node | 25.90 | 38,611,188 |
+| miss | hono (RegExpRouter) | node | 123.69 | 8,084,939 |
+| miss | **ryu-router** | **php** | **132.53** | **7,545,739** |
+| miss | symfony (compiled) | php | 500.77 | 1,996,908 |
+| miss | fast-route (cached) | php | 547.69 | 1,825,838 |
+| miss | phroute | php | 826.58 | 1,209,800 |
+| miss | spring PathPattern | java | 1,352.98 | 739,111 |
+| miss | actix-router | rust | 4,188.47 | 238,751 |
 
-Đọc kết quả:
+Đọc số:
 
-- ryu-router là router PHP nhanh nhất ở mọi kịch bản (7,8× FastRoute dynamic, 2,8× Symfony compiled, nhanh ~4,6× ở 404).
-- ryu-router vượt `hono (RegExpRouter)` ở dynamic regex: 272,66 ns so với 361,49 ns (Bun) và 1043,42 ns (Node).
-- `hono` thắng static và miss vì đó là hash lookup được JIT inline (5,88/17,60 ns).
-- `find-my-way` (Node/Bun) nhanh nhất dynamic tổng thể (~1,5–1,6× so với ryu-router); PHP userland không theo kịp JIT của V8/JSC ở kịch bản này.
-- `actix-router` gồm parse URI + cấp phát `Url`/`Path` mỗi lookup như actix-web; Spring `PathPattern` quét pattern tuyến tính.
+- ryu-router là router **PHP** nhanh nhất ở static, dynamic và miss.
+- Ở route động, ryu chậm hơn chi khoảng 1.4× và chậm hơn find-my-way trên Bun/Node
+  khoảng 1.5×; nhanh hơn Hono trên Node, Symfony, Spring, FastRoute, Phroute và
+  actix-router như đang đo.
+- Hono trên Bun thắng static/miss vì các path đó rút gọn thành tra hash nội tuyến;
+  runtime JIT có lợi thế cấu trúc ở đó.
+- Dòng dynamic của actix-router gồm dựng `Url`/`Path` mỗi lookup, giống actix-web
+  mỗi request; chỉ riêng matcher sẽ nhanh hơn con số này.
+- Spring quét tuần tự 201 pattern đã parse, đúng như cách Spring MVC match khi
+  không có index.
 
-Tái lập:
+### Chạy lại
 
 ```bash
 composer install
-composer bench:php
-composer bench:codegen
-npm install --prefix benchmarks/cross-language/node
-composer bench:world
+composer bench:php        # router PHP, chế độ cache production
+composer bench:codegen    # chi phí compile + dispatcher đã sinh
+composer bench:world      # PHP + Node + Bun + Go + Rust + Java
 ```
 
-## Cấu trúc dự án
+---
+
+## Test và CI
+
+```bash
+composer test             # PHPUnit: 69 test, 282 assertion
+```
+
+CI chạy `composer validate --strict` và bộ test trên PHP 8.1, 8.2, 8.3 và 8.4
+(xem `.github/workflows/ci.yml`).
+
+---
+
+## Cấu trúc project
 
 ```
 src/
-  Router.php                    API fluent, group, middleware, sinh URL, helper compile
+  Router.php                    đăng ký route + dispatch + cache
   RouteParser.php               parser pattern tương thích FastRoute
-  DataGenerator/RouteTable.php  bảng route lúc compile
+  DataGenerator/RouteTable.php  bảng route lúc compile (hash map + cây segment)
   CodeGenerator.php             sinh dispatcher PHP native
-  Dispatcher/Dispatcher.php     facade: compile + load dispatcher đã sinh
-  Cache.php                     ghi/đọc file PHP atomic, kiểm tra exportable
-  Exception/                    exception của thư viện
-tests/                          PHPUnit + runner không dependency
-benchmarks/                     benchmark PHP, đa ngôn ngữ, compile
+  Dispatcher/Dispatcher.php     facade trên dispatcher đã sinh
+  Cache.php                     ghi/nạp file PHP atomic, kiểm tra export
+  Exception/                    BadRouteException, CacheException
+tests/                          bộ test PHPUnit
+benchmarks/                     benchmark PHP, đa ngôn ngữ và compile
 ```
+
+---
+
+## FAQ
+
+**Thay thế FastRoute trực tiếp được không?**
+Cú pháp route, các hằng `FOUND` / `NOT_FOUND` / `METHOD_NOT_ALLOWED` và hình dạng
+kết quả giống nhau. Dispatcher được sinh sẵn thay vì dựng lúc chạy.
+
+**Có tách query string không?**
+Không. Hãy truyền pathname. `?query` và `#fragment` không thuộc route và không
+bao giờ được matcher diễn giải.
+
+**Có decode `%20` / `%2F` không?**
+Không. `$vars` chứa đúng bytes trong path; nếu cần giá trị đã decode thì decode
+trước khi dispatch.
+
+**Dấu `/` cuối có phân biệt không?**
+Có. `/dir` và `/dir/` là hai route khác nhau.
+
+**Dùng closure làm handler được không?**
+Handler là giá trị opaque được `dispatch()` trả về. Khi compile cache, handler
+phải export được: scalar hoặc array của scalar. Closure bị từ chối với
+`CacheException`.
+
+**Thêm route sau `fromCache()` được không?**
+Không. Cache lưu bảng đã compile, không lưu danh sách route gốc. Router nạp từ
+cache là chỉ-đọc và ném `LogicException` nếu bạn thử thêm route.
+
+**Vì sao không có middleware / `run()` / resolve handler?**
+Theo thiết kế. Đây là router, không phải framework kernel. Hãy ghép middleware và
+resolve handler ở ứng dụng quanh array mà `dispatch()` trả về.
+
+**Có hỗ trợ PSR-7 / PSR-15 không?**
+Router trả array; adapter PSR-7/PSR-15 nhỏ nhưng không đóng gói kèm.
+
+---
 
 ## Giấy phép
 
-MIT.
+MIT. Xem [LICENSE](LICENSE).

@@ -9,8 +9,7 @@ declare(strict_types=1);
  *   php benchmarks/benchmark.php [iterations=300000]
  *
  * Compares:
- *   - ryu-router (compiled dispatcher file)
- *   - ryu-router (tables loaded from a compiled PHP file)
+ *   - ryu-router (generated dispatcher loaded from the compiled cache)
  *   - FastRoute (nikic/fast-route), when installed via composer
  */
 

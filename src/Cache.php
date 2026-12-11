@@ -10,9 +10,8 @@ use Ryu\Route\Exception\CacheException;
  * Exports compiled route tables (plain arrays) to a PHP file and loads them
  * back with a single require(), skipping parsing and compilation.
  *
- * Closures are not exportable by PHP, so handlers and middleware must be
- * strings ("Controller@method", "Controller::method", a container id, ...) or
- * arrays of strings when using the cache.
+ * Closures and objects are not exportable, so handlers must be scalars or
+ * arrays of scalars when using the cache.
  */
 final class Cache
 {
@@ -100,7 +99,7 @@ final class Cache
         if (is_object($value)) {
             throw new CacheException(sprintf(
                 'Cannot export %s to a compiled route cache: found an object of class %s. '
-                . 'Use string or array callables for handlers and middleware when caching.',
+                . 'Use scalar or array handlers when caching.',
                 $path,
                 $value::class,
             ));

@@ -8,8 +8,7 @@ declare(strict_types=1);
  * Compares ryu-router with the fastest installable PHP routers that support regex
  * constraints in paths ({id:\d+} or equivalent):
  *
- *   - ryu-router (compiled dispatcher file)
- *   - ryu-router (tables loaded from a compiled PHP file)
+ *   - ryu-router (compiled cache, Router::fromCache + dispatch)
  *   - nikic/fast-route
  *   - symfony/routing (CompiledUrlMatcher)
  *   - phroute/phroute
@@ -108,8 +107,8 @@ $register = static function (string $name, bool $regex, callable $factory) use (
     ];
 };
 
-// ------------------------------------------------------------------ ryu-router compiled dispatcher
-$register('ryu-router (compiled file)', true, static function (): array {
+// ------------------------------------------------------------------ ryu-router: compiled cache (generated class)
+$register('ryu-router', true, static function (): array {
     $router = new RyuRouter();
 
     for ($i = 0; $i < 100; ++$i) {
@@ -119,7 +118,7 @@ $register('ryu-router (compiled file)', true, static function (): array {
 
     $router->get('/teams/{team}/projects/{project}/issues/{issue:\d+}', 'h');
 
-    $file = tempnam(sys_get_temp_dir(), 'ryu_route_bench_');
+    $file = sys_get_temp_dir() . '/ryu_bench_' . bin2hex(random_bytes(6)) . '.php';
     $router->cacheTo($file);
 
     try {
@@ -130,24 +129,28 @@ $register('ryu-router (compiled file)', true, static function (): array {
         @unlink($file . '.dispatcher.php');
     }
 
-    return [
-        'static' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyuDispatcher::FOUND,
-        'dynamic' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyuDispatcher::FOUND,
-        'three' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyuDispatcher::FOUND,
-        'miss' => static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyuDispatcher::FOUND,
-    ];
+    $lookup = static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === RyuDispatcher::FOUND;
+
+    return ['static' => $lookup, 'dynamic' => $lookup, 'three' => $lookup, 'miss' => $lookup];
 });
 
-// ------------------------------------------------------------------ FastRoute
-$register('fast-route', true, static function () {
-    $dispatcher = \FastRoute\simpleDispatcher(static function (\FastRoute\RouteCollector $collector): void {
-        for ($i = 0; $i < 100; ++$i) {
-            $collector->addRoute('GET', '/static/route' . $i, 'h');
-            $collector->addRoute('GET', '/api/v1/resource' . $i . '/{id:\d+}', 'h');
-        }
+// ------------------------------------------------------------------ FastRoute (file cache, strongest mode)
+$register('fast-route (cached)', true, static function () {
+    $cacheFile = sys_get_temp_dir() . '/fast_route_bench_' . bin2hex(random_bytes(6)) . '.php';
 
-        $collector->addRoute('GET', '/teams/{team}/projects/{project}/issues/{issue:\d+}', 'h');
-    });
+    $dispatcher = \FastRoute\cachedDispatcher(
+        static function (\FastRoute\RouteCollector $collector): void {
+            for ($i = 0; $i < 100; ++$i) {
+                $collector->addRoute('GET', '/static/route' . $i, 'h');
+                $collector->addRoute('GET', '/api/v1/resource' . $i . '/{id:\d+}', 'h');
+            }
+
+            $collector->addRoute('GET', '/teams/{team}/projects/{project}/issues/{issue:\d+}', 'h');
+        },
+        ['cacheFile' => $cacheFile],
+    );
+
+    @unlink($cacheFile);
 
     $lookup = static fn (string $uri): bool => $dispatcher->dispatch('GET', $uri)[0] === \FastRoute\Dispatcher::FOUND;
 
@@ -269,11 +272,11 @@ $register('sunrise', true, static function () use ($staticUris, $dynamicUris, $t
 });
 
 // ------------------------------------------------------------------ report
-$fastRouteDynamic = $results['fast-route']['dynamic'] ?? null;
+$fastRouteDynamic = $results['fast-route (cached)']['dynamic'] ?? null;
 
-printf("PHP %s — dispatch only, %s\n\n", PHP_VERSION, 'ns/op (lower is better)');
-printf("%-22s %10s %10s %10s %10s %12s\n", 'Implementation', 'static', 'dynamic', '3 params', 'miss', 'dynamic ops/s');
-printf("%s\n", str_repeat('-', 94));
+printf("PHP %s — dispatch only, each library in its strongest production mode, ns/op (lower is better)\n\n", PHP_VERSION);
+printf("%-26s %10s %10s %10s %10s %12s\n", 'Implementation', 'static', 'dynamic', '3 params', 'miss', 'dynamic ops/s');
+printf("%s\n", str_repeat('-', 100));
 
 foreach ($results as $name => $row) {
     $speedup = $fastRouteDynamic !== null
@@ -281,7 +284,7 @@ foreach ($results as $name => $row) {
         : '';
 
     printf(
-        "%-22s %10.2f %10.2f %10.2f %10.2f %12s  %s\n",
+        "%-26s %10.2f %10.2f %10.2f %10.2f %12s  %s\n",
         $name,
         $row['static'],
         $row['dynamic'],
@@ -292,4 +295,5 @@ foreach ($results as $name => $row) {
     );
 }
 
-echo "\n(last column: dynamic dispatch speedup vs fast-route)\n";
+echo "\n(last column: dynamic dispatch speedup vs fast-route (cached))\n";
+echo "ryu-router is the generated class loaded from the compiled cache; Router::fromCache() adds one object layer (~20 ns).\n";

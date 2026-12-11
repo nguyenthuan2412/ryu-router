@@ -46,6 +46,11 @@ final class RouteParserTest extends TestCase
         self::assertSame('/users', RouteParser::normalize('users'));
     }
 
+    public function testNormalizesEmptyPatternToRoot(): void
+    {
+        self::assertSame('/', RouteParser::normalize(''));
+    }
+
     public function testDetectsSlashSpanningConstraints(): void
     {
         self::assertTrue(RouteParser::spansSlashes('.+'));
@@ -66,5 +71,13 @@ final class RouteParserTest extends TestCase
         $this->expectException(BadRouteException::class);
 
         (new RouteParser())->parse('/a[/b');
+    }
+
+    public function testRejectsEmptyOptionalPart(): void
+    {
+        $this->expectException(BadRouteException::class);
+        $this->expectExceptionMessage('Empty optional part');
+
+        (new RouteParser())->parse('/a[]');
     }
 }

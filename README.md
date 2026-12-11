@@ -3,29 +3,62 @@
 [English](README.md) | [Tiếng Việt](README.vi.md)
 
 [![CI](https://github.com/nguyenthuan2412/ryu-router/actions/workflows/ci.yml/badge.svg)](https://github.com/nguyenthuan2412/ryu-router/actions/workflows/ci.yml)
+[![PHP](https://img.shields.io/badge/php-%3E%3D8.1-777bb4.svg)](https://www.php.net/)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## About
+**A minimal, compiled HTTP router for PHP.** It does three things: register
+routes, dispatch a method + path, and compile the route table into a PHP file
+for production. No middleware, no handler resolution, no request pipeline.
 
-**The fastest PHP HTTP router in dispatch microbenchmarks.** Routes are compiled to native PHP code (`switch`/`if`, no runtime matcher), handlers are resolved after dispatch, and the public API is FastRoute-compatible.
+Route syntax is FastRoute-compatible. Dispatch is compiled to native PHP
+`switch`/`if`, so no regex engine runs unless you declare a constraint.
 
+- Fastest PHP router in the bundled benchmark on static, dynamic and 404
+  scenarios: **8.9× faster than FastRoute (cached)** and **2.8× faster than
+  Symfony's compiled matcher** on dynamic routes.
+- Static routes are a hash lookup; dynamic routes are a generated segment tree.
+- Common constraints (`\d+`, `[0-9]+`, `\d{N}`, ...) compile to `ctype_digit()`
+  and `strlen()` checks.
 - Zero runtime dependencies, PHP >= 8.1.
-- One dispatch mechanism: compile routes to a PHP file and `require()` it.
-- Static routes: hash lookup with precomputed result arrays.
-- Dynamic routes: literal-prefix/segment matchers generated as native PHP, including backtracking, optional segments and catch-alls.
-- Regex constraints only run when you declare them (`{id:\d+}`); common constraints compile to `ctype_digit()` / `strlen()` checks.
-- FastRoute-compatible result contract: `[status, handler, vars, middleware]`.
-- 7.8–8.5× faster than FastRoute on the bundled dispatch benchmark (PHP 8.3, OPcache CLI).
+
+---
+
+## How it works in 30 seconds
+
+1. **Register** routes.
+2. **Compile** them once into a PHP file (`cacheTo()` in your deploy step).
+3. **Dispatch** with the generated class, or with `Router::fromCache()`.
+
+At compile time, static paths become a hash map and dynamic paths become a
+segment tree emitted as native PHP:
+
+```php
+// simplified generated code
+switch ($segments[2]) {
+    case 'new':
+        return [self::FOUND, 'new_user', [], []];
+    // ...
+}
+
+if ($p3 !== null && ctype_digit($p3)) {
+    return [self::FOUND, 'show_user', ['id' => $p3], []];
+}
+```
+
+---
 
 ## Requirements
 
 - PHP >= 8.1
-- No extensions beyond PHP defaults (`ctype` is standard)
+- No extensions beyond the PHP defaults (`ctype` is standard)
 
 ## Installation
 
 ```bash
 composer require nguyenthuan2412/ryu-router
 ```
+
+---
 
 ## Quick start
 
@@ -41,55 +74,110 @@ $router->get('/posts/{year:\d{4}}/{slug}', 'show_post');
 
 $result = $router->dispatch('GET', '/users/42');
 
-[$status, $handler, $vars, $middleware] = $result;
+// FastRoute-compatible result:
+// [Dispatcher::FOUND, 'show_user', ['id' => '42']]
+[$status, $handler, $vars] = $result;
 
 if ($status === Dispatcher::FOUND) {
-    // $handler is your exportable handler id (string or array)
-    // $vars    = ['id' => '42']
-    // resolve/invoke $handler yourself, or use run()
+    // $handler is exactly the value you registered (string or array).
 }
 ```
 
-Status constants (identical values to FastRoute):
-
 | Constant | Value | Result shape |
 |---|---:|---|
-| `Dispatcher::FOUND` | 0 | `[FOUND, handler, vars, middleware]` |
+| `Dispatcher::FOUND` | 0 | `[FOUND, handler, vars]` |
 | `Dispatcher::NOT_FOUND` | 1 | `[NOT_FOUND]` |
 | `Dispatcher::METHOD_NOT_ALLOWED` | 2 | `[METHOD_NOT_ALLOWED, allowedMethods]` |
 
-## Run a request (handler + middleware)
+### Input contract: a path, not a URL
 
-Handlers are compiled into the dispatcher file, so they must be **exportable**: strings or arrays of strings. Closures are rejected at compile time.
+`dispatch()` is a matcher, not an HTTP request handler. It expects:
+
+- a canonical **upper-case** HTTP method (`GET`, not `get`);
+- a clean **pathname** that starts with `/` and contains no query string or
+  fragment.
 
 ```php
-$router->setHandlerResolver(static fn (string $id): mixed => match ($id) {
-    'ping' => static fn (array $vars): string => 'pong',
-    default => $id,
+$router->dispatch('GET', '/users/42');        // ✅
+$router->dispatch('get', '/users/42');        // ❌ 405 (method is not canonical)
+$router->dispatch('GET', 'users/42');         // ❌ NOT_FOUND (no leading slash)
+$router->dispatch('GET', '/users/42?x=1');    // ❌ the query is part of the path
+$router->dispatch('GET', '/users/a%20b');     // ❌ %20 is not decoded
+```
+
+Parsing `REQUEST_URI`, stripping the query, and decoding percent-encoding are
+the caller's job — exactly as with FastRoute, Symfony's matcher and every other
+router in the benchmark. `$vars` are returned exactly as they appear in the
+path.
+
+---
+
+## Production cache
+
+### Build once (deploy step)
+
+```php
+// bin/build-router.php or a deploy task
+$router = new Router();
+$router->get('/users/{id:\d+}', 'show_user');
+$router->get('/posts/{year:\d{4}}/{slug}', 'show_post');
+
+$router->cacheTo(__DIR__ . '/cache/routes.php');
+// writes:
+//   cache/routes.php                 compiled tables (static, trees, names)
+//   cache/routes.php.dispatcher.php  generated native dispatcher
+```
+
+`cacheTo()` validates exportability, writes both files atomically (temp file +
+rename), and invalidates OPcache when available. For 201 routes, compile + write
+is about **4 ms** on the benchmark machine.
+
+### Per request
+
+```php
+$router = Router::fromCache(__DIR__ . '/cache/routes.php');
+
+$result = $router->dispatch('GET', '/users/42');
+```
+
+`fromCache()` restores the compiled tables but **not** the original route list,
+so a cache-loaded router is read-only: adding a route throws `LogicException`.
+Declare the complete route set before compiling.
+
+Or let the library build the cache on first run:
+
+```php
+$router = Router::cached(__DIR__ . '/cache/routes.php', function (Router $router): void {
+    $router->get('/users/{id:\d+}', 'show_user');
 });
-
-$router->get('/ping', 'ping');
-
-echo $router->run('GET', '/ping'); // "pong"
 ```
 
-The resolver runs **after** dispatch, so it can return closures, container-resolved objects, etc. Middleware ids are resolved the same way.
+`cached()` loads an existing file and only calls the registration callback when
+the file is missing (or when `$refresh = true`).
+
+### Maximum speed: use the generated class
+
+`Router::fromCache()` adds one small object layer around the generated
+dispatcher (~20 ns in our runs). If you already have a clean path, the shortest
+route is:
 
 ```php
-$router->middleware('auth'); // global middleware id
+$class = $router->codegenTo(__DIR__ . '/cache/CompiledRouter.php');
+require __DIR__ . '/cache/CompiledRouter.php';
 
-$router->group('/api', function (Router $api): void {
-    $api->get('/users/{id:\d+}', 'show_user');
-}, ['rate_limit']); // group middleware
-
-$router->onNotFound(static fn (string $method, string $uri) => response(404, $uri));
-$router->onMethodNotAllowed(
-    static fn (string $method, string $uri, array $allowed) => response(405, $allowed),
-);
+$compiled = new $class();
+$result = $compiled->dispatch('GET', '/users/42');
 ```
 
-Middleware signature: `fn (array $vars, callable $next): mixed`.
-Execution order: global → group (outer to inner) → handler.
+This is the `ryu-router` row in the benchmark below.
+
+### Exportability
+
+Handlers are stored inside generated PHP, so they must be exportable: scalars or
+arrays of scalars. Closures and objects throw `CacheException` at compile time.
+The router never invokes handlers; it only returns them.
+
+---
 
 ## Route syntax
 
@@ -103,171 +191,225 @@ Execution order: global → group (outer to inner) → handler.
 | `/files/{path:.+}` | catch-all, must be the final segment |
 | `/files/{*path}` | shorthand for `{path:.+}` |
 
-Constraints that may match `/` (`.+`, `.*`, `[\s\S]+`, …) automatically become catch-alls.
+Constraints that can match `/` (`.+`, `.*`, `[\s\S]+`, ...) automatically become
+catch-alls.
 
-Compile-time validation:
+Compile-time validation rejects:
 
-- placeholders must span a whole path segment — `/user-{id}.html` throws `BadRouteException`;
-- catch-alls must be final;
-- the same placeholder cannot appear twice in one pattern;
-- duplicate method + pattern registrations throw;
-- the same parameter shape with a different name at one position throws (`/d/{id}` vs `/d/{name}`), while different constraints at one position are allowed.
+- placeholders that do not span a whole segment (`/user-{id}.html`);
+- catch-alls that are not final;
+- duplicate placeholder names in one pattern (`/x/{id}/{id}`);
+- duplicate method + pattern registrations;
+- the same parameter shape with a different name at one position
+  (`/d/{id}` vs `/d/{name}`); different constraints at one position are allowed;
+- empty or invalid constraints, empty optional parts, and paths with more than
+  256 segments.
 
-## Named routes and URL generation
+Static segments win over parameters, and parameters win over catch-alls. The
+matcher backtracks, so `/a/{y}/c` still matches when `/a/b/{x:\d+}` rejects `b`.
 
-```php
-$router->get('/users/{id:\d+}', 'show_user')->name('user');
-$router->get('/archive[/{year:\d{4}}]', 'archive')->name('archive');
+---
 
-$router->url('user', ['id' => 42]);            // "/users/42"
-$router->url('archive');                       // "/archive"
-$router->url('archive', ['year' => '2024']);   // "/archive/2024"
-```
+## API
 
-Catch-all values keep `/` separators; each segment is URL-encoded.
+### Registration
 
-## Compile for production
+| Method | Purpose |
+|---|---|
+| `get()`, `post()`, `put()`, `patch()`, `delete()`, `options()`, `head()` | one HTTP method |
+| `any()` | every method (`*`) |
+| `match(array $methods, $pattern, $handler)` | several methods |
+| `addRoute($methods, $pattern, $handler)` | low-level form |
 
-There is a single dispatch mechanism: routes are compiled to a PHP file.
+### Dispatch
 
-```php
-// Build step (once per deploy)
-$router->cacheTo(__DIR__ . '/cache/routes.php');
+| Method | Returns |
+|---|---|
+| `dispatch($method, $uri)` | FastRoute-compatible array |
 
-// Writes:
-//   cache/routes.php                 route tables + names (used by url())
-//   cache/routes.php.dispatcher.php  generated native dispatcher
-```
+### Compilation and cache
 
-Per request:
+| Method | Purpose |
+|---|---|
+| `getData()` | compiled tables (`static`, `trees`, `names`) |
+| `getDispatcher()` | `Dispatcher` facade over generated code |
+| `cacheTo($file)` | write tables + dispatcher, activate it |
+| `fromCache($file)` | load tables (+ dispatcher if present) |
+| `cached($file, $register, $refresh = false)` | load or build |
+| `codegenTo($file)` | write dispatcher class, return FQCN |
+| `useCodegen($file)` | generate + activate dispatcher |
 
-```php
-$router = Router::fromCache(__DIR__ . '/cache/routes.php');
-```
-
-Or compile-and-load automatically:
-
-```php
-$router = Router::cached(__DIR__ . '/cache/routes.php', function (Router $router): void {
-    $router->get('/users/{id:\d+}', 'show_user');
-});
-```
-
-Explicit helpers:
-
-```php
-$class = $router->codegenTo(__DIR__ . '/cache/CompiledRouter.php'); // class name
-$router->useCodegen(__DIR__ . '/cache/CompiledRouter.php');         // compile + activate
-```
-
-The generated file is written atomically and OPcache-invalidated. Commit/build it in your deploy step so OPcache keeps the class warm. Handlers and middleware must be exportable; closures throw `CacheException`.
-
-## Direct dispatcher usage
-
-```php
-$data = $router->getData();
-
-$dispatcher = new Dispatcher($data['static'], $data['trees'], $data['names']);
-$result = $dispatcher->dispatch('GET', '/users/42');
-```
-
-`Dispatcher` compiles the tables to a generated PHP file and loads it with `require()` (handy for scripts/tests). Production should use an explicit cache path via `cacheTo()` so OPcache can keep it warm.
-
-Canonical upper-case HTTP methods and URIs starting with `/` are expected by the dispatcher; `Router` normalizes both.
-
-## Testing
-
-```bash
-composer test  # PHPUnit
-```
+---
 
 ## Benchmarks
 
-Environment: PHP 8.3.30 NTS with OPcache CLI, PCRE2 10.49, macOS on Apple Silicon; Node 22.14.0, Bun 1.4.5, Rust 1.85.0, Go 1.27.4, Java 22.0.2. Dispatch only — no HTTP stack, no network, no handler invocation. Workload: 100 static routes, 100 dynamic routes `/api/v1/resource{i}/{id:\d+}`, 1 route with 3 params, 1,000 mixed lookup URIs, 2,000,000 lookups per scenario after warm-up. Only routers that support regex constraints in paths are included. Values are ns/op (lower is better) and vary ±10–20% between runs.
+**Workload.** Dispatch only — no HTTP stack, no network, no handler invocation.
+100 static routes, 100 dynamic routes `/api/v1/resource{i}/{id:\d+}`, 1 route
+with 3 parameters, 2,000,000 lookups per scenario after warm-up. Every router is
+called with a clean pathname, in its strongest production mode; building or
+loading the cache is outside the measurement. `ns/op`, lower is better.
+
+**Environment.** PHP 8.3.30 NTS with OPcache CLI, PCRE2 10.49, macOS on Apple
+Silicon; Node 22.14.0, Bun 1.4.5, Go 1.27.4, Rust 1.85.0, Java 22.0.2. Values
+vary ±10–20% between runs.
 
 ### PHP routers
 
-| Implementation | Static | Dynamic `\d+` | 3 params | Miss (404) | Dynamic ops/s | vs FastRoute |
-|---|---:|---:|---:|---:|---:|---:|
-| **ryu-router (compiled file)** | **74.99** | **270.74** | **304.12** | **144.54** | **3,693,619** | **7.83×** |
-| FastRoute 1.3 | 79.80 | 2120.69 | 2087.04 | 660.70 | 471,544 | 1.00× |
-| Symfony Routing 7 (compiled) | 268.57 | 755.65 | 717.75 | 661.19 | 1,323,369 | 2.81× |
-| PHPRoute 2.2 | 312.79 | 2669.80 | 1304.80 | 1054.16 | 374,560 | 0.79× |
-| Sunrise HTTP Router 3.4 | 18,229.96 | 20,275.14 | 37,956.16 | 29,624.02 | 49,321 | 0.10× |
+| Implementation | Mode | static | dynamic | miss | dynamic ops/s | vs FastRoute |
+|---|---|---:|---:|---:|---:|---:|
+| **ryu-router** | compiled cache | **59.71** | **215.94** | **132.53** | **4,630,945** | **8.92×** |
+| FastRoute | `cachedDispatcher()` | 73.20 | 1,925.22 | 547.69 | 519,422 | 1.00× |
+| Symfony Routing | compiled matcher | 233.85 | 609.27 | 500.77 | 1,641,314 | 3.16× |
+| Phroute | startup dispatcher | 234.46 | 2,074.88 | 826.58 | 481,955 | 0.93× |
 
-### Compile cost
+`ryu-router` is measured as the generated class loaded from the compiled cache,
+the equivalent of FastRoute's cached dispatcher and Symfony's compiled matcher.
+`Router::fromCache()` adds one object layer (~20 ns); it is still the fastest PHP
+option on dynamic routes.
 
-`benchmarks/codegen-benchmark.php` — generated file: **3,036 lines / 111.3 KB**, compile+write **4.29 ms** (median of 3; dispatch in ns/op):
+With the 3-parameter route, `composer bench:codegen` reports:
 
-| Dispatcher | Static | Dynamic | 3 params | Miss |
-|---|---:|---:|---:|---:|
-| compiled file | 67.68 | 272.47 | 303.67 | 140.64 |
+| static | dynamic | 3 params | miss |
+|---:|---:|---:|---:|
+| 61.67 | 223.33 | 248.53 | 126.21 |
 
-### Cross-language (regex-capable routers only)
+Compile cost: **2,118 lines / 84.7 KB**, compile + write **~4.5 ms**.
+
+PHP JIT: with `opcache.jit=tracing` and a 128 MB JIT buffer, the same dispatcher
+measures **48.62 / 205.93 / 228.62 / 109.45 ns** (static / dynamic / 3 params /
+miss). JIT is off by default; enable it in production when the host allows.
+
+### Cross-language context
+
+Same workload, each library in its strongest mode. Runtimes and memory models
+differ, so read this as context rather than a language ranking.
 
 | Scenario | Implementation | Language | ns/op | ops/sec |
 |---|---|---|---:|---:|
-| static_hit | hono (RegExpRouter) | bun | 5.88 | 170,021,040 |
-| static_hit | hono (RegExpRouter) | node | 17.82 | 56,108,917 |
-| static_hit | **ryu-router** | **php** | **72.94** | **13,709,859** |
-| static_hit | find-my-way | node | 86.82 | 11,518,122 |
-| static_hit | find-my-way | bun | 91.77 | 10,896,817 |
-| static_hit | fast-route | php | 94.04 | 10,633,559 |
-| static_hit | chi | go | 153.38 | 6,519,885 |
-| static_hit | actix-router | rust | 537.21 | 1,861,454 |
-| static_hit | spring PathPattern | java | 1052.58 | 950,046 |
-| dynamic_hit | find-my-way | node | 169.13 | 5,912,728 |
-| dynamic_hit | find-my-way | bun | 179.64 | 5,566,824 |
-| dynamic_hit | **ryu-router** | **php** | **272.66** | **3,667,572** |
-| dynamic_hit | chi | go | 330.42 | 3,026,440 |
-| dynamic_hit | hono (RegExpRouter) | bun | 361.49 | 2,766,324 |
-| dynamic_hit | hono (RegExpRouter) | node | 1043.42 | 958,386 |
-| dynamic_hit | spring PathPattern | java | 2294.91 | 435,746 |
-| dynamic_hit | fast-route | php | 2498.66 | 400,214 |
-| dynamic_hit | actix-router | rust | 12,014.93 | 83,230 |
-| miss | hono (RegExpRouter) | bun | 17.60 | 56,804,397 |
-| miss | find-my-way | bun | 30.53 | 32,757,394 |
-| miss | find-my-way | node | 35.92 | 27,838,401 |
-| miss | chi | go | 75.25 | 13,289,047 |
-| miss | hono (RegExpRouter) | node | 164.30 | 6,086,353 |
-| miss | **ryu-router** | **php** | **171.65** | **5,825,977** |
-| miss | fast-route | php | 760.81 | 1,314,389 |
-| miss | spring PathPattern | java | 1960.63 | 510,039 |
-| miss | actix-router | rust | 5233.88 | 191,063 |
+| static_hit | hono (RegExpRouter) | bun | 4.49 | 222,516,859 |
+| static_hit | hono (RegExpRouter) | node | 12.19 | 82,024,223 |
+| static_hit | **ryu-router** | **php** | **59.71** | **16,748,250** |
+| static_hit | chi | go | 63.09 | 15,849,692 |
+| static_hit | find-my-way | node | 67.57 | 14,799,148 |
+| static_hit | fast-route (cached) | php | 73.20 | 13,661,179 |
+| static_hit | find-my-way | bun | 74.01 | 13,511,764 |
+| static_hit | symfony (compiled) | php | 233.85 | 4,276,151 |
+| static_hit | phroute | php | 234.46 | 4,265,165 |
+| static_hit | actix-router | rust | 456.16 | 2,192,213 |
+| static_hit | spring PathPattern | java | 966.47 | 1,034,688 |
+| dynamic_hit | find-my-way | node | 139.97 | 7,144,188 |
+| dynamic_hit | find-my-way | bun | 140.01 | 7,142,131 |
+| dynamic_hit | chi | go | 159.81 | 6,257,482 |
+| dynamic_hit | **ryu-router** | **php** | **215.94** | **4,630,945** |
+| dynamic_hit | hono (RegExpRouter) | bun | 303.74 | 3,292,252 |
+| dynamic_hit | symfony (compiled) | php | 609.27 | 1,641,314 |
+| dynamic_hit | hono (RegExpRouter) | node | 795.96 | 1,256,350 |
+| dynamic_hit | spring PathPattern | java | 1,630.90 | 613,158 |
+| dynamic_hit | fast-route (cached) | php | 1,925.22 | 519,422 |
+| dynamic_hit | phroute | php | 2,074.88 | 481,955 |
+| dynamic_hit | actix-router | rust | 9,121.13 | 109,636 |
+| miss | hono (RegExpRouter) | bun | 13.39 | 74,675,165 |
+| miss | chi | go | 19.39 | 51,573,696 |
+| miss | find-my-way | bun | 21.86 | 45,747,921 |
+| miss | find-my-way | node | 25.90 | 38,611,188 |
+| miss | hono (RegExpRouter) | node | 123.69 | 8,084,939 |
+| miss | **ryu-router** | **php** | **132.53** | **7,545,739** |
+| miss | symfony (compiled) | php | 500.77 | 1,996,908 |
+| miss | fast-route (cached) | php | 547.69 | 1,825,838 |
+| miss | phroute | php | 826.58 | 1,209,800 |
+| miss | spring PathPattern | java | 1,352.98 | 739,111 |
+| miss | actix-router | rust | 4,188.47 | 238,751 |
 
-Reading the results:
+What the numbers say:
 
-- ryu-router is the fastest PHP router in every scenario (7.8× FastRoute dynamic, 2.8× Symfony compiled, ~4.6× faster 404).
-- ryu-router beats `hono (RegExpRouter)` on dynamic regex dispatch: 272.66 ns vs 361.49 ns (Bun) and 1043.42 ns (Node).
-- `hono` wins static and miss because those are JIT-inlined hash lookups (5.88/17.60 ns).
-- `find-my-way` (Node/Bun) is the fastest dynamic router overall (~1.5–1.6× faster than ryu-router); PHP userland cannot match V8/JSC JIT there.
-- `actix-router` includes URI parse + `Url`/`Path` allocation per lookup, as used in actix-web; Spring `PathPattern` scans patterns linearly.
+- ryu-router is the fastest **PHP** router in static, dynamic and miss
+  scenarios.
+- On dynamic routes it is ~1.4× behind chi and ~1.5× behind find-my-way on
+  Bun/Node, and ahead of Hono on Node, Symfony, Spring, FastRoute, Phroute and
+  actix-router as measured.
+- Hono on Bun wins static and miss because those paths reduce to inlined hash
+  lookups; JIT runtimes have a structural advantage there.
+- actix-router's dynamic row includes building `Url`/`Path` per lookup, as
+  actix-web does per request; its matcher alone is faster than the row suggests.
+- Spring scans its 201 parsed patterns linearly, which is how Spring MVC
+  matching works without an index.
 
-Reproduce:
+### Reproduce
 
 ```bash
 composer install
-composer bench:php
-composer bench:codegen
-npm install --prefix benchmarks/cross-language/node
-composer bench:world
+composer bench:php        # PHP routers, production cache modes
+composer bench:codegen    # compile cost + generated dispatcher
+composer bench:world      # PHP + Node + Bun + Go + Rust + Java
 ```
+
+---
+
+## Testing and CI
+
+```bash
+composer test             # PHPUnit: 69 tests, 282 assertions
+```
+
+CI runs `composer validate --strict` and the test suite on PHP 8.1, 8.2, 8.3
+and 8.4 (see `.github/workflows/ci.yml`).
+
+---
 
 ## Project structure
 
 ```
 src/
-  Router.php                    fluent API, groups, middleware, URL generation, compile helpers
+  Router.php                    registration + dispatch + cache
   RouteParser.php               FastRoute-compatible pattern parser
-  DataGenerator/RouteTable.php  compile-time route tables
+  DataGenerator/RouteTable.php  compile-time route tables (hash map + segment tree)
   CodeGenerator.php             emits the native PHP dispatcher
-  Dispatcher/Dispatcher.php     facade: compile + load generated dispatcher
+  Dispatcher/Dispatcher.php     facade over the generated dispatcher
   Cache.php                     atomic PHP file write/load, exportability checks
-  Exception/                    library exceptions
-tests/                          PHPUnit + dependency-free runner
-benchmarks/                     PHP, cross-language, compile benchmarks
+  Exception/                    BadRouteException, CacheException
+tests/                          PHPUnit suite
+benchmarks/                     PHP, cross-language and compile benchmarks
 ```
+
+---
+
+## FAQ
+
+**Is it a drop-in replacement for FastRoute?**
+Route syntax, the `FOUND` / `NOT_FOUND` / `METHOD_NOT_ALLOWED` constants and the
+result shape are the same. The dispatcher is generated instead of built at
+runtime.
+
+**Does it strip the query string?**
+No. Pass a pathname. `?query` and `#fragment` are not part of a route and are
+never interpreted by the matcher.
+
+**Does it decode `%20` / `%2F`?**
+No. `$vars` contain the exact bytes from the path; decode before dispatching if
+your application needs decoded values.
+
+**Are trailing slashes significant?**
+Yes. `/dir` and `/dir/` are different routes.
+
+**Can I use closures as handlers?**
+Handlers are opaque values returned by `dispatch()`. They must be exportable
+when you compile a cache: scalars or arrays of scalars. Closures are rejected
+with `CacheException`.
+
+**Can I add routes after `fromCache()`?**
+No. The cache stores compiled tables, not the source route list. A cache-loaded
+router is read-only and throws `LogicException` if you try.
+
+**Why no middleware / `run()` / handler resolution?**
+By design. This is a router, not a framework kernel. Compose middleware and
+handler resolution in your application around the array returned by
+`dispatch()`.
+
+**Does it support PSR-7 / PSR-15?**
+The router returns arrays; PSR-7/PSR-15 adapters are small but not bundled.
+
+---
 
 ## License
 
-MIT.
+MIT. See [LICENSE](LICENSE).

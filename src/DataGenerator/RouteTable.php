@@ -14,13 +14,13 @@ use Ryu\Route\RouteParser;
  * Algorithm:
  *
  *   1. Routes without placeholders go into a flat hash map:
- *          static[method][uri] => [handler, middleware]          O(1)
+ *          static[method][uri] => [FOUND, handler, []]     O(1)
  *
  *   2. Routes with placeholders go into a segment route tree. Every node has:
  *          's' => [segment => node]        static children (hash lookup)
- *          'p' => null | list<[name, constraint, node]>   one-segment params
- *          'w' => null | list<[name, constraint, handler, middleware]>  catch-alls
- *          'h' => null | [handler, middleware]            terminal handler
+ *          'p' => null | list<[name, constraint, node, checker, length]>  one-segment params
+ *          'w' => null | list<[name, constraint, handler, checker]>       catch-alls
+ *          'h' => null | handler                          terminal handler
  *
  * Dispatch walks the path segment by segment, preferring static children, then
  * parameter children, then catch-alls, backtracking when a subtree dead-ends.
@@ -59,9 +59,8 @@ final class RouteTable
 
     /**
      * @param string|list<string> $methods
-     * @param array<string|int, mixed> $middleware
      */
-    public function addRoute(string|array $methods, string $pattern, mixed $handler, array $middleware = [], ?string $name = null): void
+    public function addRoute(string|array $methods, string $pattern, mixed $handler, ?string $name = null): void
     {
         $pattern = RouteParser::normalize($pattern);
         $variants = $this->parser->parse($pattern);
@@ -80,11 +79,11 @@ final class RouteTable
 
             foreach ($variants as $variant) {
                 if (count($variant) === 1 && is_string($variant[0])) {
-                    $this->addStaticRoute($method, $variant[0], $handler, $middleware);
+                    $this->addStaticRoute($method, $variant[0], $handler);
                     continue;
                 }
 
-                $this->addTrieRoute($method, $variant, $handler, $middleware, $pattern);
+                $this->addTrieRoute($method, $variant, $handler, $pattern);
             }
         }
 
@@ -97,10 +96,7 @@ final class RouteTable
         }
     }
 
-    /**
-     * @param array<string|int, mixed> $middleware
-     */
-    private function addStaticRoute(string $method, string $uri, mixed $handler, array $middleware): void
+    private function addStaticRoute(string $method, string $uri, mixed $handler): void
     {
         if (isset($this->staticRoutes[$method][$uri])) {
             throw new BadRouteException(sprintf(
@@ -112,14 +108,13 @@ final class RouteTable
 
         // Precompute the whole FastRoute-compatible result so a static hit is
         // one isset() plus a return, with zero allocation at dispatch time.
-        $this->staticRoutes[$method][$uri] = [Dispatcher::FOUND, $handler, [], $middleware];
+        $this->staticRoutes[$method][$uri] = [Dispatcher::FOUND, $handler, []];
     }
 
     /**
      * @param list<string|array{0: string, 1: string}> $variant
-     * @param array<string|int, mixed> $middleware
      */
-    private function addTrieRoute(string $method, array $variant, mixed $handler, array $middleware, string $pattern): void
+    private function addTrieRoute(string $method, array $variant, mixed $handler, string $pattern): void
     {
         $tokens = $this->tokenize($variant, $pattern);
 
@@ -140,7 +135,7 @@ final class RouteTable
         }
 
         $this->signatures[$method][$signature] = true;
-        $this->insert($method, $tokens, $handler, $middleware, $pattern);
+        $this->insert($method, $tokens, $handler, $pattern);
     }
 
     /**
@@ -268,9 +263,8 @@ final class RouteTable
 
     /**
      * @param list<array{0: string, 1: string, 2?: string|null}> $tokens
-     * @param array<string|int, mixed> $middleware
      */
-    private function insert(string $method, array $tokens, mixed $handler, array $middleware, string $pattern): void
+    private function insert(string $method, array $tokens, mixed $handler, string $pattern): void
     {
         if (!isset($this->trees[$method])) {
             $this->trees[$method] = self::newNode();
@@ -331,9 +325,7 @@ final class RouteTable
                 $token[1],
                 $token[2] ?? null,
                 $handler,
-                $middleware,
                 $token[3] ?? 0,
-                $token[4] ?? 0,
             ];
             unset($node);
 
@@ -348,7 +340,7 @@ final class RouteTable
             ));
         }
 
-        $node['h'] = [$handler, $middleware];
+        $node['h'] = $handler;
         unset($node);
     }
 

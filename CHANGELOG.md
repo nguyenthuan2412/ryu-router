@@ -1,5 +1,43 @@
 # Changelog
 
+## [1.1.0] - 2026-12-11
+
+**Minimal router API — register, dispatch, compile.** This replaces the 1.0.0
+API before it had public users, so the breaking changes ship inside the 1.x
+line.
+
+### Removed
+
+- `run()`, middleware, `setHandlerResolver()`, `onNotFound()` and
+  `onMethodNotAllowed()`.
+- `group()`, `name()` and `url()`.
+- `setDecodeUri()` and URI normalisation inside `dispatch()`.
+- `NotFoundException`, `MethodNotAllowedException`, `MissingParameterException`
+  and `UnknownRouteException`.
+
+### Changed
+
+- `dispatch()` expects a canonical upper-case method and a clean pathname: no
+  query/fragment stripping, no percent-decoding, no leading-slash fix and no
+  method casing.
+- `Router` now stores only method(s), pattern and handler.
+- The `FOUND` result is now `[FOUND, handler, vars]`; the always-empty
+  `middleware` slot was removed.
+- Generated code drops from 3,036 lines / 111.3 KB to 2,118 lines / 84.7 KB:
+  terminal parameter checks are folded into the depth check, and single-child
+  static chains are emitted as one `&&` condition instead of nested switches.
+- Compiled cache files from 1.x are incompatible (result shape and generated
+  code changed). Rebuild them with `cacheTo()` after upgrading.
+
+### Fixed
+
+- Routes registered after the first `dispatch()`/`cacheTo()` are no longer
+  silently ignored: the memoised route tables, dispatcher and codegen dispatcher
+  are invalidated whenever a route is added.
+- Registering a route on a router created with `Router::fromCache()` throws a
+  descriptive `LogicException` instead of silently dropping the route (the route
+  list is not part of the compiled cache).
+
 ## [1.0.0] - 2026-12-07
 
 First stable release of **ryu-router** (formerly `ryra-router` / `ryra/route`).

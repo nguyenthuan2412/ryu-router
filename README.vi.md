@@ -92,11 +92,19 @@ if ($status === Dispatcher::FOUND) {
 
 ### Handler: string hoặc array, không phải closure
 
-`dispatch()` trả về handler đúng như lúc đăng ký; router không bao giờ gọi nó.
-Vì dispatcher luôn được compile thành file PHP, handler phải là giá trị mà
-`var_export()` tái tạo được: string, hoặc array của scalar.
+Router chỉ match route: nó trả lại handler đã lưu và không bao giờ gọi handler.
+Vì dispatcher được compile thành file PHP, handler phải là giá trị mà
+`var_export()` tái tạo được — string hoặc array của scalar. Dưới đây là một
+script hoàn chỉnh, không cần container:
 
 ```php
+<?php
+
+require __DIR__ . '/vendor/autoload.php';
+
+use Ryu\Route\Dispatcher\Dispatcher;
+use Ryu\Route\Router;
+
 final class PostController
 {
     public function show(array $vars): string
@@ -107,47 +115,61 @@ final class PostController
 
 $router = new Router();
 
-// ✅ Tên route: ứng dụng resolve qua container/registry.
-$router->get('/users/{id:\d+}', 'user.show');
-
-// ✅ Tên class + method: class là string, resolve lúc gọi.
+// Handler là dữ liệu: tên class + method, không bao giờ là closure.
 $router->get('/posts/{year:\d{4}}/{slug}', [PostController::class, 'show']);
 
-// ❌ Closure: giữ state runtime nên không ghi được vào file PHP.
+// Tên route cũng được; callable thật nằm ngoài router.
+$router->get('/health', 'health');
+
+$handlers = [
+    'health' => static fn (array $vars): string => 'ok',
+];
+
+// Trong app thật: $method = $_SERVER['REQUEST_METHOD'];
+// $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$result = $router->dispatch('GET', '/posts/2024/hello-world');
+
+switch ($result[0]) {
+    case Dispatcher::NOT_FOUND:
+        http_response_code(404);
+        break;
+
+    case Dispatcher::METHOD_NOT_ALLOWED:
+        http_response_code(405);
+        header('Allow: ' . implode(', ', $result[1]));
+        break;
+
+    case Dispatcher::FOUND:
+        [, $handler, $vars] = $result;
+
+        // Không có container: tự resolve giá trị được trả về.
+        if (is_string($handler)) {
+            $handler = $handlers[$handler];       // 'health' -> closure ở trên
+        } elseif (is_array($handler) && is_string($handler[0])) {
+            [$class, $method] = $handler;         // [PostController::class, 'show']
+            $handler = [new $class(), $method];
+        }
+
+        echo $handler($vars), "\n";               // post 2024/hello-world
+        break;
+}
+```
+
+Nếu có container, bước resolve rút gọn còn một lời gọi:
+`$response = $container->call($handler, $vars);`.
+
+Hai giá trị bị từ chối — lúc dispatch hoặc lúc compile, vì cả hai đều compile
+bảng route:
+
+```php
 $router->get('/x', function (array $vars): string {
     return 'x';
 });
 // CacheException: Cannot export route data to a compiled route cache:
 // found an object of class Closure. Use scalar or array handlers when caching.
 
-// ❌ Object nằm trong array handler: bị từ chối vì cùng lý do.
-$router->get('/y', [new PostController(), 'show']);
+$router->get('/y', [new PostController(), 'show']);   // object trong array -> cùng lỗi
 ```
-
-`dispatch()`, `cacheTo()` và `codegenTo()` đều compile bảng route, nên handler
-không export được sẽ ném lỗi trước khi ghi file. Ứng dụng tự resolve giá trị
-được trả về:
-
-```php
-[$status, $handler, $vars] = $router->dispatch($method, $path);
-
-if ($status !== Dispatcher::FOUND) {
-    // [NOT_FOUND], hoặc [METHOD_NOT_ALLOWED, $allowedMethods]
-    return;
-}
-
-if (is_array($handler)) {
-    // [PostController::class, 'show'] -> dựng controller rồi gọi.
-    [$class, $method] = $handler;
-    $response = $container->get($class)->{$method}($vars);
-} else {
-    // 'user.show' -> tra callable trong registry/container.
-    $response = $container->call($handler, $vars);
-}
-```
-
-Nếu muốn dùng closure cho tiện khi test, giữ chúng ngoài router: đăng ký một
-tên route và giữ `['user.show' => $closure]` trong container của test.
 
 **Vì sao đánh đổi.** Dispatcher đã compile chỉ là một `require()` cộng mã
 `switch` native — đó là lý do nó nhanh hơn `cachedDispatcher()` của FastRoute
@@ -162,10 +184,9 @@ khác đều tệ hơn với một routing core:
   request — chậm hơn khoảng 1,5–4× mỗi dispatch trên bộ route benchmark, và tệ
   hơn nữa khi miss nhiều và phải quét tuần tự.
 
-`ryu-router` là lõi match cho framework, mà framework đã có container để map
-tên handler thành callable. Vì vậy handler là dữ liệu, không phải code.
-`[PostController::class, 'show']` là thoả hiệp thường dùng: tên class là string
-thuần, method được resolve lúc gọi.
+Vì vậy handler là dữ liệu, không phải code. Nếu muốn dùng closure cho tiện khi
+test, giữ chúng ngoài router đúng như map `$handlers` ở trên: router chỉ lưu
+`'health'`, closure thuộc về test của bạn.
 
 ### Đầu vào là path, không phải URL
 

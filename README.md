@@ -92,11 +92,19 @@ if ($status === Dispatcher::FOUND) {
 
 ### Handlers: strings or arrays, not closures
 
-`dispatch()` returns the handler exactly as registered; the router never calls
-it. Because the dispatcher is always compiled into a PHP file, a handler must
-be a value that `var_export()` can reproduce: a string, or an array of scalars.
+The router only matches routes: it returns the handler it stored and never
+calls it. Because the dispatcher is compiled into a PHP file, handlers must be
+values that `var_export()` can reproduce — a string or an array of scalars.
+Here is one complete script, no container required:
 
 ```php
+<?php
+
+require __DIR__ . '/vendor/autoload.php';
+
+use Ryu\Route\Dispatcher\Dispatcher;
+use Ryu\Route\Router;
+
 final class PostController
 {
     public function show(array $vars): string
@@ -107,47 +115,61 @@ final class PostController
 
 $router = new Router();
 
-// ✅ Route name: the application resolves it through its container/registry.
-$router->get('/users/{id:\d+}', 'user.show');
-
-// ✅ Class name + method: the class is a string, resolved when called.
+// Handlers are data: a class name + method, never a closure.
 $router->get('/posts/{year:\d{4}}/{slug}', [PostController::class, 'show']);
 
-// ❌ Closure: captures runtime state that cannot be written to a PHP file.
+// A route name works too; the callable itself lives outside the router.
+$router->get('/health', 'health');
+
+$handlers = [
+    'health' => static fn (array $vars): string => 'ok',
+];
+
+// In a real app: $method = $_SERVER['REQUEST_METHOD'];
+// $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$result = $router->dispatch('GET', '/posts/2024/hello-world');
+
+switch ($result[0]) {
+    case Dispatcher::NOT_FOUND:
+        http_response_code(404);
+        break;
+
+    case Dispatcher::METHOD_NOT_ALLOWED:
+        http_response_code(405);
+        header('Allow: ' . implode(', ', $result[1]));
+        break;
+
+    case Dispatcher::FOUND:
+        [, $handler, $vars] = $result;
+
+        // No container: resolve the returned value yourself.
+        if (is_string($handler)) {
+            $handler = $handlers[$handler];       // 'health' -> closure above
+        } elseif (is_array($handler) && is_string($handler[0])) {
+            [$class, $method] = $handler;         // [PostController::class, 'show']
+            $handler = [new $class(), $method];
+        }
+
+        echo $handler($vars), "\n";               // post 2024/hello-world
+        break;
+}
+```
+
+With a container the resolution collapses to one call:
+`$response = $container->call($handler, $vars);`.
+
+Two values are rejected — at dispatch or compile time, since both compile the
+tables:
+
+```php
 $router->get('/x', function (array $vars): string {
     return 'x';
 });
 // CacheException: Cannot export route data to a compiled route cache:
 // found an object of class Closure. Use scalar or array handlers when caching.
 
-// ❌ Object inside the handler array: rejected for the same reason.
-$router->get('/y', [new PostController(), 'show']);
+$router->get('/y', [new PostController(), 'show']);   // object inside -> same exception
 ```
-
-`dispatch()`, `cacheTo()` and `codegenTo()` all compile the tables, so a
-non-exportable handler throws before any file is written. The application then
-resolves whatever came back:
-
-```php
-[$status, $handler, $vars] = $router->dispatch($method, $path);
-
-if ($status !== Dispatcher::FOUND) {
-    // [NOT_FOUND], or [METHOD_NOT_ALLOWED, $allowedMethods]
-    return;
-}
-
-if (is_array($handler)) {
-    // [PostController::class, 'show'] -> build the controller and call it.
-    [$class, $method] = $handler;
-    $response = $container->get($class)->{$method}($vars);
-} else {
-    // 'user.show' -> look the callable up in your registry/container.
-    $response = $container->call($handler, $vars);
-}
-```
-
-If you want closures for convenience in tests, keep them outside the router:
-register a name and hold `['user.show' => $closure]` in the test container.
 
 **Why this trade-off.** The compiled dispatcher is one `require()` plus native
 `switch` code, which is what makes it ~9× faster than FastRoute's cached
@@ -162,10 +184,9 @@ alternatives are worse for a routing core:
   on every request — about 1.5–4× slower per dispatch on the benchmark route
   set, and worse on miss-heavy linear scans.
 
-`ryu-router` is a matching core for frameworks, and frameworks already have a
-container that maps a handler name to a callable. So handlers are data, not
-code. `[PostController::class, 'show']` is the usual compromise: the class name
-is a plain string, the method is resolved at call time.
+So handlers are data, not code. If you want closures for convenience in tests,
+keep them outside the router as the `$handlers` map above does: the router
+stores `'health'`, your test owns the closure.
 
 ### Input contract: a path, not a URL
 

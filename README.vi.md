@@ -10,8 +10,8 @@
 mã PHP native (`switch`/`if`) và dispatch từ một file đã sinh — không parse route
 lúc chạy, không regex trừ khi bạn khai báo.
 
-- **Nhanh hơn FastRoute (cached) 8.9×** và **nhanh hơn compiled matcher của
-  Symfony 2.8×** ở route động.
+- **Nhanh hơn FastRoute (cached) ~8,5×** và **nhanh hơn compiled matcher của
+  Symfony ~2,7×** ở route động (các lần đo dao động ±10–20%).
 - **Route tĩnh là tra hash**; route động là cây segment sinh thành mã PHP.
 - **Tương thích cú pháp FastRoute** và cùng dạng kết quả `[FOUND, handler, vars]`.
 - **Constraint biên dịch thành check native**: `\d+` → `ctype_digit()`,
@@ -250,30 +250,22 @@ dao động ±10–20% giữa các lần chạy.
 
 | Thư viện | Chế độ | static | dynamic | miss | dynamic ops/s | so với FastRoute |
 |---|---|---:|---:|---:|---:|---:|
-| **ryu-router** | cache đã compile | **59.71** | **215.94** | **132.53** | **4,630,945** | **8.92×** |
-| FastRoute | `cachedDispatcher()` | 73.20 | 1,925.22 | 547.69 | 519,422 | 1.00× |
-| Symfony Routing | compiled matcher | 233.85 | 609.27 | 500.77 | 1,641,314 | 3.16× |
-| Phroute | dispatcher dựng lúc khởi động | 234.46 | 2,074.88 | 826.58 | 481,955 | 0.93× |
+| **ryu-router** | cache đã compile | **62.01** | **215.83** | **128.43** | **4,633,342** | **9.04×** |
+| FastRoute | `cachedDispatcher()` | 73.27 | 1.951,93 | 529.90 | 512,313 | 1.00× |
+| Symfony Routing | compiled matcher | 202.60 | 561.97 | 519.27 | 1.779,458 | 3.47× |
+| Phroute | dispatcher dựng lúc khởi động | 242.46 | 1.989,62 | 836.48 | 502,608 | 0.98× |
+| wilaak/radix-router* | radix trie | 83.34 | 347.61 | 175.13 | 2.876,809 | 5.62× |
+| piko/router* | radix trie | 120.36 | 802.12 | 351.19 | 1.246,692 | 2.43× |
 
 `ryu-router` được đo bằng class đã sinh nạp từ cache, tương đương
 `cachedDispatcher()` của FastRoute và compiled matcher của Symfony.
 `Router::fromCache()` cộng thêm một lớp object (~20 ns); vẫn là lựa chọn PHP nhanh
 nhất ở route động.
 
-### Router radix/trie (chỉ param, không regex)
-
-Hai router radix PHP được thêm để tham khảo. Chúng không hỗ trợ regex constraint
-nên dùng `:id`; URI benchmark là số nên vẫn khớp cùng request. Cả hai không có
-chế độ compile ra file, nên trie được dựng một lần và đo `lookup()` / `resolve()`.
-
-| Thư viện | Pattern | static | dynamic | 3 params | miss |
-|---|---|---:|---:|---:|---:|
-| **ryu-router** | `{id:\d+}` | **65.23** | **240.43** | **263.91** | **139.00** |
-| wilaak/radix-router | `:id` | 97.53 | 450.99 | 512.46 | 227.21 |
-| piko/router | `:id` | 134.09 | 844.01 | 1.168,29 | 451.96 |
-
-Gencode nhanh hơn cả hai radix trie trong PHP: ~1,5× static và ~1,9× dynamic so
-với wilaak, ~2,1× / 3,5× so với piko — dù radix bỏ luôn bước kiểm tra chữ số.
+\* `wilaak/radix-router` và `piko/router` là radix trie: dùng `:id` (không regex)
+và không có chế độ compile ra file, nên trie được dựng một lần rồi đo
+`lookup()` / `resolve()`. Gencode vẫn nhanh hơn: ~1,3× static và ~1,6× dynamic so
+với wilaak, ~1,9× / 3,7× so với piko — dù radix bỏ luôn bước kiểm tra chữ số.
 Radix thắng trên JS/Go vì runtime JIT/compile vòng walk; trong PHP userland chi
 phí pointer-chasing của interpreter lớn hơn `switch` đã sinh.
 

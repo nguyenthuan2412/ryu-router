@@ -6,10 +6,9 @@ declare(strict_types=1);
  * The single benchmark entry point.
  *
  * Runs, in order:
- *   1. PHP routers with regex constraints (each in its strongest cache mode)
- *   2. PHP radix/trie routers (parameter-only)
- *   3. Codegen compile cost + generated dispatcher
- *   4. Cross-language context: PHP, Node, Bun, Go, Rust, Java
+ *   1. PHP routers (regex + radix, each in its strongest mode)
+ *   2. Codegen compile cost + generated dispatcher
+ *   3. Cross-language context: PHP, Node, Bun, Go, Rust, Java
  *
  * Dispatch only: no HTTP stack, no network, no handler invocation.
  *
@@ -284,6 +283,36 @@ function runPhpRouters(array $staticUris, array $dynamicUris, array $threeUris):
         return ['static' => $lookup, 'dynamic' => $lookup, 'three' => $lookup, 'miss' => $lookup];
     });
 
+    $register('wilaak/radix-router*', static function (): array {
+        $router = new RadixRouter();
+
+        for ($i = 0; $i < 100; ++$i) {
+            $router->add('GET', '/static/route' . $i, 'h');
+            $router->add('GET', '/api/v1/resource' . $i . '/:id', 'h');
+        }
+
+        $router->add('GET', '/teams/:team/projects/:project/issues/:issue', 'h');
+
+        $lookup = static fn (string $uri): bool => $router->lookup('GET', $uri)['code'] === 200;
+
+        return ['static' => $lookup, 'dynamic' => $lookup, 'three' => $lookup, 'miss' => $lookup];
+    });
+
+    $register('piko/router*', static function (): array {
+        $router = new PikoRouter();
+
+        for ($i = 0; $i < 100; ++$i) {
+            $router->addRoute('/static/route' . $i, 'h');
+            $router->addRoute('/api/v1/resource' . $i . '/:id', 'h');
+        }
+
+        $router->addRoute('/teams/:team/projects/:project/issues/:issue', 'h');
+
+        $lookup = static fn (string $uri): bool => $router->resolve($uri)->found;
+
+        return ['static' => $lookup, 'dynamic' => $lookup, 'three' => $lookup, 'miss' => $lookup];
+    });
+
     $fastRouteDynamic = $results['fast-route (cached)']['dynamic'] ?? null;
 
     printf("PHP %s — regex-capable routers, production mode, ns/op (lower is better)\n\n", PHP_VERSION);
@@ -307,86 +336,7 @@ function runPhpRouters(array $staticUris, array $dynamicUris, array $threeUris):
         );
     }
 
-    echo "\n(last column: dynamic speedup vs fast-route cached)\n";
-}
-
-/**
- * @param list<string> $staticUris
- * @param list<string> $dynamicUris
- * @param list<string> $threeUris
- */
-function runRadixRouters(array $staticUris, array $dynamicUris, array $threeUris): void
-{
-    $results = [];
-
-    $register = static function (string $name, callable $factory) use (
-        &$results,
-        $staticUris,
-        $dynamicUris,
-        $threeUris,
-    ): void {
-        try {
-            $lookups = $factory();
-        } catch (Throwable $exception) {
-            echo "skipped {$name}: " . $exception::class . ': ' . $exception->getMessage() . "\n";
-
-            return;
-        }
-
-        $results[$name] = [
-            'static' => benchNs($staticUris, $lookups['static']),
-            'dynamic' => benchNs($dynamicUris, $lookups['dynamic']),
-            'three' => benchNs($threeUris, $lookups['three']),
-            'miss' => benchNs(['/nope/x/y'], $lookups['miss']),
-        ];
-    };
-
-    $register('wilaak/radix-router', static function (): array {
-        $router = new RadixRouter();
-
-        for ($i = 0; $i < 100; ++$i) {
-            $router->add('GET', '/static/route' . $i, 'h');
-            $router->add('GET', '/api/v1/resource' . $i . '/:id', 'h');
-        }
-
-        $router->add('GET', '/teams/:team/projects/:project/issues/:issue', 'h');
-
-        $lookup = static fn (string $uri): bool => $router->lookup('GET', $uri)['code'] === 200;
-
-        return ['static' => $lookup, 'dynamic' => $lookup, 'three' => $lookup, 'miss' => $lookup];
-    });
-
-    $register('piko/router', static function (): array {
-        $router = new PikoRouter();
-
-        for ($i = 0; $i < 100; ++$i) {
-            $router->addRoute('/static/route' . $i, 'h');
-            $router->addRoute('/api/v1/resource' . $i . '/:id', 'h');
-        }
-
-        $router->addRoute('/teams/:team/projects/:project/issues/:issue', 'h');
-
-        $lookup = static fn (string $uri): bool => $router->resolve($uri)->found;
-
-        return ['static' => $lookup, 'dynamic' => $lookup, 'three' => $lookup, 'miss' => $lookup];
-    });
-
-    printf("\nPHP %s — radix/trie routers, in-memory mode, ns/op (lower is better)\n\n", PHP_VERSION);
-    printf("%-26s %10s %10s %10s %10s\n", 'Implementation', 'static', 'dynamic', '3 params', 'miss');
-    printf("%s\n", str_repeat('-', 70));
-
-    foreach ($results as $name => $row) {
-        printf(
-            "%-26s %10.2f %10.2f %10.2f %10.2f\n",
-            $name,
-            $row['static'],
-            $row['dynamic'],
-            $row['three'],
-            $row['miss'],
-        );
-    }
-
-    echo "\nwilaak and piko use ':id' (no regex constraint); no compiled-file mode exists for either.\n";
+    echo "\n(* radix/trie routers use ':id', no regex constraint and no compiled-file mode.)\n";
 }
 
 function runCodegen(): void
@@ -576,6 +526,5 @@ function runCrossLanguage(): void
 }
 
 runPhpRouters($staticUris, $dynamicUris, $threeUris);
-runRadixRouters($staticUris, $dynamicUris, $threeUris);
 runCodegen();
 runCrossLanguage();

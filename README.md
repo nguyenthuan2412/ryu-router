@@ -10,8 +10,8 @@
 native PHP `switch`/`if` code and dispatched from a single generated file — no
 runtime route parsing, no regex engine unless you explicitly ask for one.
 
-- **8.9× faster** than FastRoute's cached dispatcher and **2.8× faster** than
-  Symfony's compiled matcher on dynamic routes.
+- **~8.5× faster** than FastRoute's cached dispatcher and **~2.7× faster** than
+  Symfony's compiled matcher on dynamic routes (measured runs vary ±10–20%).
 - **Static routes are a hash lookup**; dynamic routes are a generated segment tree.
 - **FastRoute-compatible syntax** and result shape: `[FOUND, handler, vars]`.
 - **Constraints compile to native checks**: `\d+` becomes `ctype_digit()`,
@@ -255,34 +255,25 @@ vary ±10–20% between runs.
 
 | Implementation | Mode | static | dynamic | miss | dynamic ops/s | vs FastRoute |
 |---|---|---:|---:|---:|---:|---:|
-| **ryu-router** | compiled cache | **59.71** | **215.94** | **132.53** | **4,630,945** | **8.92×** |
-| FastRoute | `cachedDispatcher()` | 73.20 | 1,925.22 | 547.69 | 519,422 | 1.00× |
-| Symfony Routing | compiled matcher | 233.85 | 609.27 | 500.77 | 1,641,314 | 3.16× |
-| Phroute | startup dispatcher | 234.46 | 2,074.88 | 826.58 | 481,955 | 0.93× |
+| **ryu-router** | compiled cache | **62.01** | **215.83** | **128.43** | **4,633,342** | **9.04×** |
+| FastRoute | `cachedDispatcher()` | 73.27 | 1,951.93 | 529.90 | 512,313 | 1.00× |
+| Symfony Routing | compiled matcher | 202.60 | 561.97 | 519.27 | 1,779,458 | 3.47× |
+| Phroute | startup dispatcher | 242.46 | 1,989.62 | 836.48 | 502,608 | 0.98× |
+| wilaak/radix-router* | radix trie | 83.34 | 347.61 | 175.13 | 2,876,809 | 5.62× |
+| piko/router* | radix trie | 120.36 | 802.12 | 351.19 | 1,246,692 | 2.43× |
 
 `ryu-router` is measured as the generated class loaded from the compiled cache,
 the equivalent of FastRoute's cached dispatcher and Symfony's compiled matcher.
 `Router::fromCache()` adds one object layer (~20 ns); it is still the fastest PHP
 option on dynamic routes.
 
-### Radix/trie routers (parameter-only)
-
-Two PHP radix routers are included for reference. They do not support regex
-constraints, so they use `:id`; the benchmark URI is numeric, so they match the
-same requests. Neither has a compiled-file mode, so the trie is built once and
-`lookup()` / `resolve()` is measured.
-
-| Implementation | Pattern | static | dynamic | 3 params | miss |
-|---|---|---:|---:|---:|---:|
-| **ryu-router** | `{id:\d+}` | **65.23** | **240.43** | **263.91** | **139.00** |
-| wilaak/radix-router | `:id` | 97.53 | 450.99 | 512.46 | 227.21 |
-| piko/router | `:id` | 134.09 | 844.01 | 1,168.29 | 451.96 |
-
-Generated code is faster than both radix tries in PHP: ~1.5× static and ~1.9×
-dynamic vs wilaak, ~2.1× / 3.5× vs piko — even though the radix routers skip the
-digit check. Radix wins in JS/Go because those runtimes JIT/compile the trie walk;
-in PHP userland the interpreter cost of pointer-chasing exceeds a generated
-switch.
+\* `wilaak/radix-router` and `piko/router` are radix tries: they use `:id` (no
+regex constraint) and have no compiled-file mode, so their trie is built once and
+`lookup()` / `resolve()` is measured. Generated code is still faster: ~1.3×
+static and ~1.6× dynamic vs wilaak, ~1.9× / 3.7× vs piko — even though the radix
+routers skip the digit check. Radix wins in JS/Go because those runtimes
+JIT/compile the trie walk; in PHP userland the interpreter cost of pointer-chasing
+exceeds a generated switch.
 
 With the 3-parameter route, the codegen section of `composer bench` reports:
 

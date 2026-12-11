@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Ryu\Route\Tests;
 
 use PHPUnit\Framework\TestCase;
+use Ryu\Route\Cache;
 use Ryu\Route\CodeGenerator;
 use Ryu\Route\Dispatcher\Dispatcher;
 use Ryu\Route\Exception\CacheException;
 use Ryu\Route\Router;
+use TypeError;
 
 final class CodeGeneratorTest extends TestCase
 {
@@ -126,31 +128,48 @@ final class CodeGeneratorTest extends TestCase
         }
     }
 
-    public function testCodeGeneratorRejectsClosureOnParameterizedRoute(): void
+    public function testRouterRejectsClosureAtRegistration(): void
     {
-        $router = (new Router())
-            ->get('/posts/{year:\d{4}}/{slug}', static fn (array $vars): string => 'post');
+        $this->expectException(TypeError::class);
+        $this->expectExceptionMessageMatches('~array\|string~');
+
+        (new Router())->get('/posts/{year:\d{4}}/{slug}', static fn (array $vars): string => 'post');
+    }
+
+    public function testCodeGeneratorRejectsClosurePlantedInTables(): void
+    {
+        $data = [
+            'static' => [],
+            'trees' => [
+                'GET' => ['s' => [], 'p' => null, 'w' => null, 'h' => static fn (): string => 'post'],
+            ],
+            'names' => [],
+        ];
 
         $this->expectException(CacheException::class);
         $this->expectExceptionMessageMatches('~found an object of class Closure~');
 
-        (new CodeGenerator($router->getData()))->generate();
+        (new CodeGenerator($data))->generate();
     }
 
-    public function testCacheRejectsClosureOnParameterizedRoute(): void
+    public function testCacheWriteRejectsClosurePlantedInTables(): void
     {
-        $router = (new Router())
-            ->get('/posts/{year:\d{4}}/{slug}', static fn (array $vars): string => 'post');
+        $data = [
+            'static' => [],
+            'trees' => [
+                'GET' => ['s' => [], 'p' => null, 'w' => null, 'h' => static fn (): string => 'post'],
+            ],
+            'names' => [],
+        ];
 
-        $file = sys_get_temp_dir() . '/ryu_codegen_closure_param_' . getmypid() . '.php';
+        $file = sys_get_temp_dir() . '/ryu_codegen_closure_' . getmypid() . '.php';
 
         try {
             $this->expectException(CacheException::class);
 
-            $router->cacheTo($file);
+            Cache::write($data, $file);
         } finally {
             @unlink($file);
-            @unlink($file . '.dispatcher.php');
         }
     }
 
@@ -187,18 +206,4 @@ final class CodeGeneratorTest extends TestCase
         (new CodeGenerator($router->getData()))->generate();
     }
 
-    public function testCacheFileRejectsClosures(): void
-    {
-        $router = (new Router())->get('/x', static fn (): string => 'x');
-        $file = sys_get_temp_dir() . '/ryu_codegen_closure_' . getmypid() . '.php';
-
-        try {
-            $this->expectException(CacheException::class);
-
-            $router->cacheTo($file);
-        } finally {
-            @unlink($file);
-            @unlink($file . '.dispatcher.php');
-        }
-    }
 }

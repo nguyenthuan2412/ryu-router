@@ -165,17 +165,15 @@ switch ($result[0]) {
 Run it with `php -S 127.0.0.1:8000 index.php`, then open
 `/posts/2024/hello-world` (`post 2024/hello-world`) or `/health` (`health`).
 
-Two values are rejected — at dispatch or compile time, since both compile the
-tables:
-
 ```php
 $router->get('/x', function (array $vars): string {
     return 'x';
 });
-// CacheException: Cannot export route data to a compiled route cache:
-// found an object of class Closure. Use scalar or array handlers when caching.
+// TypeError: Ryu\Route\Router::get(): Argument #2 ($handler) must be of type array|string, Closure given
 
-$router->get('/y', [new PostController(), 'show']);   // object inside -> same exception
+$router->get('/y', [new PostController(), 'show']);
+// CacheException: Cannot export route data to a compiled route cache:
+// found an object of class PostController. Use scalar or array handlers when caching.
 ```
 
 **Why this trade-off.** The compiled dispatcher is one `require()` plus native
@@ -279,11 +277,10 @@ This is the `ryu-router` row in the benchmark below.
 
 ### Handler exportability
 
-Handlers are stored inside the generated PHP, so they must be exportable:
-a string (a route name) or an array of scalars such as
-`[PostController::class, 'show']`. Closures, objects and resources throw
-`CacheException` before a file is written. The router never invokes handlers;
-it only returns them. See
+Handlers are stored inside the generated PHP, so an array must contain only
+scalars — a string such as `'user.show'`, or `[PostController::class, 'show']`.
+An object or resource inside the array throws `CacheException` before a file is
+written. The router never invokes handlers; it only returns them. See
 [Handlers: strings or arrays, not closures](#handlers-strings-or-arrays-not-closures).
 
 ---
@@ -509,11 +506,10 @@ your application needs decoded values.
 Yes. `/dir` and `/dir/` are different routes.
 
 **Can I use closures as handlers?**
-No. Handlers are stored inside generated PHP, so they must be exportable: a
-string (`'user.show'`) or an array of scalars (`[PostController::class,
-'show']`). Closures, invokable objects and any array containing an object throw
-`CacheException` — even on a plain `dispatch()`, because dispatching compiles
-the tables. The router only returns the handler; your application calls it.
+No. A closure is rejected by the `string|array` parameter type. An array
+containing an object passes the type check but throws `CacheException` when the
+tables are compiled — even on a plain `dispatch()`. The router only returns the
+handler; your application calls it.
 See [Handlers](#handlers-strings-or-arrays-not-closures).
 
 **Can I add routes after `fromCache()`?**

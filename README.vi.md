@@ -166,17 +166,15 @@ Chạy bằng `php -S 127.0.0.1:8000 index.php`, rồi mở
 `/posts/2024/hello-world` (ra `post 2024/hello-world`) hoặc `/health`
 (ra `health`).
 
-Hai giá trị bị từ chối — lúc dispatch hoặc lúc compile, vì cả hai đều compile
-bảng route:
-
 ```php
 $router->get('/x', function (array $vars): string {
     return 'x';
 });
-// CacheException: Cannot export route data to a compiled route cache:
-// found an object of class Closure. Use scalar or array handlers when caching.
+// TypeError: Ryu\Route\Router::get(): Argument #2 ($handler) must be of type array|string, Closure given
 
-$router->get('/y', [new PostController(), 'show']);   // object trong array -> cùng lỗi
+$router->get('/y', [new PostController(), 'show']);
+// CacheException: Cannot export route data to a compiled route cache:
+// found an object of class PostController. Use scalar or array handlers when caching.
 ```
 
 **Vì sao đánh đổi.** Dispatcher đã compile chỉ là một `require()` cộng mã
@@ -277,9 +275,9 @@ $result = $compiled->dispatch('GET', '/users/42');
 
 ### Export handler
 
-Handler được lưu trong PHP sinh ra nên phải export được: string (tên route)
-hoặc array của scalar như `[PostController::class, 'show']`. Closure, object và
-resource ném `CacheException` trước khi ghi file. Router không bao giờ gọi
+Handler được lưu trong PHP sinh ra nên array phải chỉ chứa scalar — string như
+`'user.show'`, hoặc `[PostController::class, 'show']`. Object hay resource nằm
+trong array sẽ ném `CacheException` trước khi ghi file. Router không bao giờ gọi
 handler; nó chỉ trả handler về. Xem
 [Handler: string hoặc array, không phải closure](#handler-string-hoặc-array-không-phải-closure).
 
@@ -501,11 +499,10 @@ trước khi dispatch.
 Có. `/dir` và `/dir/` là hai route khác nhau.
 
 **Dùng closure làm handler được không?**
-Không. Handler được lưu trong PHP sinh ra nên phải export được: string
-(`'user.show'`) hoặc array của scalar (`[PostController::class, 'show']`).
-Closure, object invokable và mọi array chứa object đều ném `CacheException` —
-kể cả khi chỉ gọi `dispatch()`, vì dispatch cũng compile bảng route. Router chỉ
-trả handler về; ứng dụng của bạn gọi handler đó. Xem
+Không. Closure bị chặn bởi type `string|array` của tham số. Array chứa object
+thì qua được type check nhưng ném `CacheException` khi compile bảng route — kể
+cả khi chỉ gọi `dispatch()`. Router chỉ trả handler về; ứng dụng của bạn gọi
+handler đó. Xem
 [Handler](#handler-string-hoặc-array-không-phải-closure).
 
 **Thêm route sau `fromCache()` được không?**

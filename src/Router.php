@@ -27,7 +27,7 @@ final class Router
 {
     private RouteParser $parser;
 
-    /** @var list<array{0: list<string>, 1: string, 2: mixed}> */
+    /** @var list<array{0: list<string>, 1: string, 2: string|array}> */
     private array $routes = [];
 
     /** True when the router was built by fromCache() and holds no route list. */
@@ -48,8 +48,10 @@ final class Router
 
     /**
      * @param string|list<string> $methods
+     * @param string|array $handler Exportable handler: a route name, a function
+     *                             name, or an array such as [Controller::class, 'method'].
      */
-    public function addRoute(string|array $methods, string $pattern, mixed $handler): self
+    public function addRoute(string|array $methods, string $pattern, string|array $handler): self
     {
         if ($this->loadedFromCache) {
             throw new LogicException(
@@ -79,42 +81,42 @@ final class Router
     /**
      * @param list<string> $methods
      */
-    public function match(array $methods, string $pattern, mixed $handler): self
+    public function match(array $methods, string $pattern, string|array $handler): self
     {
         return $this->addRoute($methods, $pattern, $handler);
     }
 
-    public function get(string $pattern, mixed $handler): self
+    public function get(string $pattern, string|array $handler): self
     {
         return $this->addRoute('GET', $pattern, $handler);
     }
 
-    public function post(string $pattern, mixed $handler): self
+    public function post(string $pattern, string|array $handler): self
     {
         return $this->addRoute('POST', $pattern, $handler);
     }
 
-    public function put(string $pattern, mixed $handler): self
+    public function put(string $pattern, string|array $handler): self
     {
         return $this->addRoute('PUT', $pattern, $handler);
     }
 
-    public function patch(string $pattern, mixed $handler): self
+    public function patch(string $pattern, string|array $handler): self
     {
         return $this->addRoute('PATCH', $pattern, $handler);
     }
 
-    public function delete(string $pattern, mixed $handler): self
+    public function delete(string $pattern, string|array $handler): self
     {
         return $this->addRoute('DELETE', $pattern, $handler);
     }
 
-    public function options(string $pattern, mixed $handler): self
+    public function options(string $pattern, string|array $handler): self
     {
         return $this->addRoute('OPTIONS', $pattern, $handler);
     }
 
-    public function head(string $pattern, mixed $handler): self
+    public function head(string $pattern, string|array $handler): self
     {
         return $this->addRoute('HEAD', $pattern, $handler);
     }
@@ -122,7 +124,7 @@ final class Router
     /**
      * Matches every HTTP method.
      */
-    public function any(string $pattern, mixed $handler): self
+    public function any(string $pattern, string|array $handler): self
     {
         return $this->addRoute('*', $pattern, $handler);
     }

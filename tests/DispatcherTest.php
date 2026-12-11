@@ -28,11 +28,14 @@ final class DispatcherTest extends TestCase
 
     public function testDispatcherRejectsClosures(): void
     {
-        $router = (new Router())->get('/x', static fn (): string => 'x');
-        $data = $router->getData();
+        // Registration accepts string|array only, so this can only happen when
+        // tables are built by hand.
+        $trees = [
+            'GET' => ['s' => [], 'p' => null, 'w' => null, 'h' => static fn (): string => 'x'],
+        ];
 
         $this->expectException(CacheException::class);
 
-        new Dispatcher($data['static'], $data['trees']);
+        new Dispatcher([], $trees);
     }
 }

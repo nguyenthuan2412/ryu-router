@@ -59,8 +59,9 @@ final class RouteTable
 
     /**
      * @param string|list<string> $methods
+     * @param string|array $handler Exportable handler: a string or an array of scalars.
      */
-    public function addRoute(string|array $methods, string $pattern, mixed $handler, ?string $name = null): void
+    public function addRoute(string|array $methods, string $pattern, string|array $handler, ?string $name = null): void
     {
         $pattern = RouteParser::normalize($pattern);
         $variants = $this->parser->parse($pattern);
@@ -96,7 +97,7 @@ final class RouteTable
         }
     }
 
-    private function addStaticRoute(string $method, string $uri, mixed $handler): void
+    private function addStaticRoute(string $method, string $uri, string|array $handler): void
     {
         if (isset($this->staticRoutes[$method][$uri])) {
             throw new BadRouteException(sprintf(
@@ -114,7 +115,7 @@ final class RouteTable
     /**
      * @param list<string|array{0: string, 1: string}> $variant
      */
-    private function addTrieRoute(string $method, array $variant, mixed $handler, string $pattern): void
+    private function addTrieRoute(string $method, array $variant, string|array $handler, string $pattern): void
     {
         $tokens = $this->tokenize($variant, $pattern);
 
@@ -264,7 +265,7 @@ final class RouteTable
     /**
      * @param list<array{0: string, 1: string, 2?: string|null}> $tokens
      */
-    private function insert(string $method, array $tokens, mixed $handler, string $pattern): void
+    private function insert(string $method, array $tokens, string|array $handler, string $pattern): void
     {
         if (!isset($this->trees[$method])) {
             $this->trees[$method] = self::newNode();

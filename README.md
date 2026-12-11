@@ -265,7 +265,26 @@ the equivalent of FastRoute's cached dispatcher and Symfony's compiled matcher.
 `Router::fromCache()` adds one object layer (~20 ns); it is still the fastest PHP
 option on dynamic routes.
 
-With the 3-parameter route, `composer bench:codegen` reports:
+### Radix/trie routers (parameter-only)
+
+Two PHP radix routers are included for reference. They do not support regex
+constraints, so they use `:id`; the benchmark URI is numeric, so they match the
+same requests. Neither has a compiled-file mode, so the trie is built once and
+`lookup()` / `resolve()` is measured.
+
+| Implementation | Pattern | static | dynamic | 3 params | miss |
+|---|---|---:|---:|---:|---:|
+| **ryu-router** | `{id:\d+}` | **65.23** | **240.43** | **263.91** | **139.00** |
+| wilaak/radix-router | `:id` | 97.53 | 450.99 | 512.46 | 227.21 |
+| piko/router | `:id` | 134.09 | 844.01 | 1,168.29 | 451.96 |
+
+Generated code is faster than both radix tries in PHP: ~1.5× static and ~1.9×
+dynamic vs wilaak, ~2.1× / 3.5× vs piko — even though the radix routers skip the
+digit check. Radix wins in JS/Go because those runtimes JIT/compile the trie walk;
+in PHP userland the interpreter cost of pointer-chasing exceeds a generated
+switch.
+
+With the 3-parameter route, the codegen section of `composer bench` reports:
 
 | static | dynamic | 3 params | miss |
 |---:|---:|---:|---:|
@@ -336,9 +355,7 @@ What the numbers say:
 
 ```bash
 composer install
-composer bench:php        # PHP routers, production cache modes
-composer bench:codegen    # compile cost + generated dispatcher
-composer bench:world      # PHP + Node + Bun + Go + Rust + Java
+composer bench            # PHP routers, radix, codegen, Node/Bun/Go/Rust/Java
 ```
 
 ---

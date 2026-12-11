@@ -31,8 +31,10 @@
         "nyholm/psr7": "^1.8",
         "phpunit/phpunit": "^10.5",
         "phroute/phroute": "^2.2",
+        "piko/router": "^3.1",
         "sunrise/http-router": "^3.4",
-        "symfony/routing": "^6.4 || ^7.0"
+        "symfony/routing": "^6.4 || ^7.0",
+        "wilaak/radix-router": "^3.7"
     },
     "autoload": {
         "psr-4": {
@@ -46,10 +48,7 @@
     },
     "scripts": {
         "test": "phpunit",
-        "bench": "php benchmarks/benchmark.php",
-        "bench:php": "php benchmarks/php-routers.php",
-        "bench:codegen": "php benchmarks/codegen-benchmark.php",
-        "bench:world": "php benchmarks/cross-language/run.php"
+        "bench": "@php benchmarks/run.php"
     },
     "config": {
         "sort-packages": true

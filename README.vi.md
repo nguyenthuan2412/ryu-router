@@ -260,7 +260,24 @@ dao động ±10–20% giữa các lần chạy.
 `Router::fromCache()` cộng thêm một lớp object (~20 ns); vẫn là lựa chọn PHP nhanh
 nhất ở route động.
 
-Với route 3 tham số, `composer bench:codegen` cho:
+### Router radix/trie (chỉ param, không regex)
+
+Hai router radix PHP được thêm để tham khảo. Chúng không hỗ trợ regex constraint
+nên dùng `:id`; URI benchmark là số nên vẫn khớp cùng request. Cả hai không có
+chế độ compile ra file, nên trie được dựng một lần và đo `lookup()` / `resolve()`.
+
+| Thư viện | Pattern | static | dynamic | 3 params | miss |
+|---|---|---:|---:|---:|---:|
+| **ryu-router** | `{id:\d+}` | **65.23** | **240.43** | **263.91** | **139.00** |
+| wilaak/radix-router | `:id` | 97.53 | 450.99 | 512.46 | 227.21 |
+| piko/router | `:id` | 134.09 | 844.01 | 1.168,29 | 451.96 |
+
+Gencode nhanh hơn cả hai radix trie trong PHP: ~1,5× static và ~1,9× dynamic so
+với wilaak, ~2,1× / 3,5× so với piko — dù radix bỏ luôn bước kiểm tra chữ số.
+Radix thắng trên JS/Go vì runtime JIT/compile vòng walk; trong PHP userland chi
+phí pointer-chasing của interpreter lớn hơn `switch` đã sinh.
+
+Với route 3 tham số, phần codegen của `composer bench` cho:
 
 | static | dynamic | 3 params | miss |
 |---:|---:|---:|---:|
@@ -330,9 +347,7 @@ nhau, nên xem đây là bối cảnh tham khảo.
 
 ```bash
 composer install
-composer bench:php        # router PHP, chế độ cache production
-composer bench:codegen    # chi phí compile + dispatcher đã sinh
-composer bench:world      # PHP + Node + Bun + Go + Rust + Java
+composer bench            # PHP, radix, codegen, Node/Bun/Go/Rust/Java
 ```
 
 ---

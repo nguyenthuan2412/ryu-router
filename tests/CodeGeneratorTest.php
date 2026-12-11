@@ -74,6 +74,119 @@ final class CodeGeneratorTest extends TestCase
         }
     }
 
+    public function testGeneratedDispatcherMatchesFacadeForParameterizedRoute(): void
+    {
+        $router = (new Router())->get('/posts/{year:\d{4}}/{slug}', 'show_post');
+
+        $data = $router->getData();
+        $classic = new Dispatcher($data['static'], $data['trees']);
+
+        $generated = (new CodeGenerator($data))->generate();
+
+        // \d{4} compiles to the fixed-length digit checker and the default
+        // {slug} constraint to a non-empty check: no PCRE in the hot path.
+        self::assertStringNotContainsString('preg_match(', $generated['code']);
+
+        $file = sys_get_temp_dir() . '/ryu_codegen_param_' . getmypid() . '.php';
+
+        try {
+            file_put_contents($file, $generated['code']);
+
+            /** @var class-string $class */
+            $class = require $file;
+            $compiled = new $class();
+
+            $cases = [
+                ['GET', '/posts/2024/hello-world'],
+                ['GET', '/posts/1999/x'],
+                ['GET', '/posts/24/hello'],
+                ['GET', '/posts/20245/hello'],
+                ['GET', '/posts/2024'],
+                ['GET', '/posts/2024/'],
+                ['GET', '/posts//hello'],
+                ['GET', '/posts/2024/a/b'],
+                ['HEAD', '/posts/2024/hello'],
+                ['POST', '/posts/2024/hello'],
+            ];
+
+            foreach ($cases as [$method, $uri]) {
+                self::assertSame(
+                    $classic->dispatch($method, $uri),
+                    $compiled->dispatch($method, $uri),
+                    sprintf('Mismatch for %s %s', $method, $uri),
+                );
+            }
+
+            self::assertSame(
+                [Dispatcher::FOUND, 'show_post', ['year' => '2024', 'slug' => 'hello-world']],
+                $compiled->dispatch('GET', '/posts/2024/hello-world'),
+            );
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testCodeGeneratorRejectsClosureOnParameterizedRoute(): void
+    {
+        $router = (new Router())
+            ->get('/posts/{year:\d{4}}/{slug}', static fn (array $vars): string => 'post');
+
+        $this->expectException(CacheException::class);
+        $this->expectExceptionMessageMatches('~found an object of class Closure~');
+
+        (new CodeGenerator($router->getData()))->generate();
+    }
+
+    public function testCacheRejectsClosureOnParameterizedRoute(): void
+    {
+        $router = (new Router())
+            ->get('/posts/{year:\d{4}}/{slug}', static fn (array $vars): string => 'post');
+
+        $file = sys_get_temp_dir() . '/ryu_codegen_closure_param_' . getmypid() . '.php';
+
+        try {
+            $this->expectException(CacheException::class);
+
+            $router->cacheTo($file);
+        } finally {
+            @unlink($file);
+            @unlink($file . '.dispatcher.php');
+        }
+    }
+
+    public function testArrayHandlerSurvivesCodegenOnParameterizedRoute(): void
+    {
+        $handler = ['App\\Controller\\PostController', 'show'];
+        $router = (new Router())->get('/posts/{year:\d{4}}/{slug}', $handler);
+
+        $file = sys_get_temp_dir() . '/ryu_codegen_array_' . getmypid() . '.php';
+
+        try {
+            (new CodeGenerator($router->getData()))->write($file);
+
+            /** @var class-string $class */
+            $class = require $file;
+            $compiled = new $class();
+
+            self::assertSame(
+                [Dispatcher::FOUND, $handler, ['year' => '2024', 'slug' => 'hello']],
+                $compiled->dispatch('GET', '/posts/2024/hello'),
+            );
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testArrayHandlerWithObjectIsRejectedOnParameterizedRoute(): void
+    {
+        $router = (new Router())->get('/posts/{year:\d{4}}/{slug}', [new \stdClass(), 'show']);
+
+        $this->expectException(CacheException::class);
+        $this->expectExceptionMessageMatches('~found an object of class stdClass~');
+
+        (new CodeGenerator($router->getData()))->generate();
+    }
+
     public function testCacheFileRejectsClosures(): void
     {
         $router = (new Router())->get('/x', static fn (): string => 'x');
